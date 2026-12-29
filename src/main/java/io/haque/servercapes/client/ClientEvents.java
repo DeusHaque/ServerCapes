@@ -16,7 +16,6 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLogin(ClientPlayerNetworkEvent.LoggedInEvent event) {
         ClientCapes.clear();
-        SpikeCape.wear(event.getPlayer().getUUID());
     }
 
     @SubscribeEvent

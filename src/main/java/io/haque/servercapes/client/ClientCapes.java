@@ -25,6 +25,7 @@ public final class ClientCapes {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation DEFAULT_WINGS = new ResourceLocation("textures/entity/elytra.png");
     private static final Map<String, Loaded> TEXTURES = new HashMap<>();
+    private static final Map<String, String> HASHES = new HashMap<>();
     private static final Map<UUID, String> EQUIPPED = new HashMap<>();
 
     private record Loaded(ResourceLocation location, boolean wings) {
@@ -33,7 +34,24 @@ public final class ClientCapes {
     private ClientCapes() {
     }
 
+    /** ID to content hash. An empty hash means removed. */
+    public static void updateCatalog(Map<String, String> changes) {
+        changes.forEach((id, hash) -> {
+            release(id);
+            if (hash.isEmpty()) {
+                HASHES.remove(id);
+            } else {
+                HASHES.put(id, hash);
+            }
+        });
+    }
+
     public static void addTexture(String id, byte[] png) {
+        // Before decoding: an image smaller than the wing area would crash the wing check
+        if (CapePng.headerProblem(png) != null || !CapePng.sha256(png).equals(HASHES.get(id))) {
+            LOGGER.error("Refused the texture of cape {}: it is not the image the catalog names", id);
+            return;
+        }
         release(id);
         try {
             NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
@@ -63,6 +81,7 @@ public final class ClientCapes {
     public static void clear() {
         TEXTURES.values().forEach(ClientCapes::free);
         TEXTURES.clear();
+        HASHES.clear();
         EQUIPPED.clear();
     }
 
