@@ -3,7 +3,10 @@ package io.haque.servercapes;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -16,9 +19,14 @@ import org.slf4j.Logger;
 
 import io.haque.servercapes.access.AccessRules;
 import io.haque.servercapes.access.EquipLimiter;
+import io.haque.servercapes.catalog.Cape;
 import io.haque.servercapes.catalog.CapeCatalog;
 import io.haque.servercapes.catalog.CapeFolder;
 import io.haque.servercapes.command.CapeTexts;
+import io.haque.servercapes.network.CapeNetwork;
+import io.haque.servercapes.network.CatalogMessage;
+import io.haque.servercapes.network.EquippedMessage;
+import io.haque.servercapes.network.TextureMessage;
 import io.haque.servercapes.storage.PlayerCapes;
 import io.haque.servercapes.storage.PlayerStore;
 import net.minecraft.Util;
@@ -43,6 +51,8 @@ public final class CapeServer {
     /** Null while capes are locked, because players.json could not be read. */
     @Nullable
     private PlayerStore store;
+    /** What clients were last told about online players. */
+    private Map<UUID, String> shown = new HashMap<>();
     private int ticks;
     private volatile boolean checkRequested;
 
@@ -128,12 +138,23 @@ public final class CapeServer {
     }
 
     public void join(ServerPlayer player) {
+        Map<String, String> hashes = new LinkedHashMap<>();
+        catalog.capes().values().forEach(cape -> hashes.put(cape.id(), cape.hash()));
+        CapeNetwork.send(player, new CatalogMessage(hashes));
+        catalog.capes().values().forEach(cape -> CapeNetwork.send(player, texture(cape)));
+        if (!shown.isEmpty()) {
+            CapeNetwork.send(player, new EquippedMessage(shown));
+        }
         check(player);
         commit();
     }
 
     public void leave(ServerPlayer player) {
         limiter.forget(player.getUUID());
+        // Not syncShown: the player is still in the player list at this event
+        if (shown.remove(player.getUUID()) != null) {
+            sendToAll(new EquippedMessage(Map.of(player.getUUID(), "")));
+        }
     }
 
     public void tick() {
@@ -199,6 +220,7 @@ public final class CapeServer {
         if (scan.problems().isEmpty()) {
             changes = catalog.changesTo(scan.catalog());
             catalog = scan.catalog();
+            sendCatalogChanges(changes);
         }
         LOGGER.info("Reload {}: {} capes, {} problems, {} other items",
                 changes == null ? "rejected" : "done", catalog.capes().size(), scan.problems().size(), scan.ignored());
@@ -208,7 +230,14 @@ public final class CapeServer {
         return new Reload(changes, scan.problems(), scan.ignored(), store == null, commit());
     }
 
+    /** Saves what has changed and shows it to the clients. */
     public boolean commit() {
+        boolean saved = save();
+        syncShown();
+        return saved;
+    }
+
+    private boolean save() {
         if (store == null) {
             return true;
         }
@@ -219,6 +248,45 @@ public final class CapeServer {
             LOGGER.error("Could not write players.json in {}", folder, e);
             return false;
         }
+    }
+
+    private void syncShown() {
+        Map<UUID, String> now = new HashMap<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            String cape = store == null ? null : store.get(player.getUUID()).equipped;
+            if (cape != null && catalog.contains(cape)) {
+                now.put(player.getUUID(), cape);
+            }
+        }
+        Map<UUID, String> changes = new HashMap<>();
+        shown.keySet().forEach(id -> changes.put(id, ""));
+        changes.putAll(now);
+        changes.entrySet().removeIf(change -> change.getValue().equals(shown.get(change.getKey())));
+        shown = now;
+        if (!changes.isEmpty()) {
+            sendToAll(new EquippedMessage(changes));
+        }
+    }
+
+    private void sendCatalogChanges(CapeCatalog.Changes changes) {
+        SortedSet<String> updated = new TreeSet<>(changes.added());
+        updated.addAll(changes.changed());
+        Map<String, String> hashes = new LinkedHashMap<>();
+        updated.forEach(id -> hashes.put(id, catalog.capes().get(id).hash()));
+        changes.removed().forEach(id -> hashes.put(id, ""));
+        if (hashes.isEmpty()) {
+            return;
+        }
+        sendToAll(new CatalogMessage(hashes));
+        updated.forEach(id -> sendToAll(texture(catalog.capes().get(id))));
+    }
+
+    private void sendToAll(Object message) {
+        server.getPlayerList().getPlayers().forEach(player -> CapeNetwork.send(player, message));
+    }
+
+    private static TextureMessage texture(Cape cape) {
+        return new TextureMessage(cape.id(), cape.png());
     }
 
     private void load() {

@@ -75,6 +75,10 @@ final class CapeTestServer implements AutoCloseable {
         return TestPlayer.join(server, name, true, players);
     }
 
+    TestPlayer joinWithoutMod(String name) {
+        return TestPlayer.join(server, name, false, players);
+    }
+
     /** Runs a command as the server console, and returns the lines it was answered with. */
     List<String> console(String command) {
         List<String> lines = new ArrayList<>();

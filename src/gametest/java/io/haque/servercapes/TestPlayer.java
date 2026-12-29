@@ -1,16 +1,24 @@
 package io.haque.servercapes;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import com.mojang.authlib.GameProfile;
 
+import io.haque.servercapes.network.CapeNetwork;
+import io.haque.servercapes.network.CatalogMessage;
+import io.haque.servercapes.network.EquippedMessage;
+import io.haque.servercapes.network.TextureMessage;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundChatPacket;
+import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -18,6 +26,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.network.MCRegisterPacketHandler;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.NetworkHooks;
 
 /** A player that exists only as a fake connection, whose packets the test can read. */
 final class TestPlayer {
@@ -32,6 +42,12 @@ final class TestPlayer {
         channel = new EmbeddedChannel(connection);
         new ServerGamePacketListenerImpl(server, connection, player);
         MCRegisterPacketHandler.INSTANCE.addChannels(Set.of(), connection);
+        if (hasMod) {
+            FriendlyByteBuf channels = new FriendlyByteBuf(Unpooled.buffer());
+            channels.writeBytes((CapeNetwork.NAME + "\0").getBytes(StandardCharsets.UTF_8));
+            NetworkHooks.getChannelList(connection)
+                    .updateFrom(() -> null, channels, NetworkEvent.RegistrationChangeType.REGISTER);
+        }
     }
 
     // By hand, because placeNewPlayer needs the profile cache that a game test server lacks
@@ -65,6 +81,25 @@ final class TestPlayer {
         chat();
         server.getCommands().performCommand(source, command);
         return chat();
+    }
+
+    /** The cape messages received since the last call. Drops everything else, chat lines too. */
+    List<Object> messages() {
+        List<Object> messages = new ArrayList<>();
+        for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) {
+            if (packet instanceof ClientboundCustomPayloadPacket payload
+                    && payload.getIdentifier().equals(CapeNetwork.NAME)) {
+                FriendlyByteBuf data = payload.getData();
+                int index = data.readUnsignedByte();
+                messages.add(switch (index) {
+                    case 0 -> CatalogMessage.decode(data);
+                    case 1 -> TextureMessage.decode(data);
+                    case 2 -> EquippedMessage.decode(data);
+                    default -> throw new IllegalStateException("unknown cape message " + index);
+                });
+            }
+        }
+        return messages;
     }
 
     /** The chat lines received since the last call. */
