@@ -143,6 +143,21 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
+    public static void aNameThatSeveralPlayersHadIsRefused(GameTestHelper helper) {
+        try (CapeTestServer server = start(helper, "wizard")) {
+            // Names that differ only in case are one name to a lookup, but give two UUIDs
+            server.join("Twin").leave();
+            server.join("TWIN").leave();
+            assertEquals(List.of("Capes » Several players were last seen as \"Twin\". "
+                            + "Ask the right one to join, then try again."),
+                    server.console("cape grant Twin wizard"));
+            assertEquals(Set.of(), grants(Player.createPlayerUUID("Twin")));
+            assertEquals(Set.of(), grants(Player.createPlayerUUID("TWIN")));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void grantFindsAnOfflinePlayerInAnyCase(GameTestHelper helper) {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice").leave();
