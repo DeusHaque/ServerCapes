@@ -1,14 +1,17 @@
 buildscript {
     repositories {
         maven { url = 'https://maven.minecraftforge.net' }
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
         mavenCentral()
     }
     dependencies {
         classpath group: 'net.minecraftforge.gradle', name: 'ForgeGradle', version: '5.1.+', changing: true
+        classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
     }
 }
 
 apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'org.spongepowered.mixin'
 
 version = mod_version
 group = 'io.haque.servercapes'
@@ -30,6 +33,12 @@ minecraft {
     runs {
         client {
             workingDirectory file('run/client')
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            // netty in Forge 1.18.2 needs jdk.internal.misc, which JDK 17.0.12+ closes by default
+            jvmArgs '--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED',
+                    '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED',
+                    '-Dio.netty.tryReflectionSetAccessible=true'
             mods { servercapes { source sourceSets.main } }
         }
         server {
@@ -48,12 +57,18 @@ minecraft {
     }
 }
 
+mixin {
+    add sourceSets.main, 'servercapes.refmap.json'
+    config 'servercapes.mixins.json'
+}
+
 repositories {
     mavenCentral()
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.18.2-40.3.11'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -85,7 +100,8 @@ jar {
                 'Specification-Version' : '1',
                 'Implementation-Title'  : 'servercapes',
                 'Implementation-Version': mod_version,
-                'Implementation-Vendor' : 'DeusHaque'
+                'Implementation-Vendor' : 'DeusHaque',
+                'MixinConfigs'          : 'servercapes.mixins.json'
         ])
     }
 }

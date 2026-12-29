@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.haque.servercapes.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "servercapes.refmap.json",
+  "client": [
+    "MixinAbstractClientPlayer",
+    "MixinCapeLayer"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
