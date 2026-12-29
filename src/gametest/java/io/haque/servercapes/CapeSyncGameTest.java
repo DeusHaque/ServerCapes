@@ -99,9 +99,28 @@ public class CapeSyncGameTest {
             assertEquals(List.of(equipped(ALICE, "bingo")), bob.messages());
 
             alice.messages();
-            alice.run("cape list");
+            // Not alice.run: it drains her packets, cape messages too
+            helper.getLevel().getServer().getCommands()
+                    .performCommand(alice.player.createCommandSourceStack(), "cape list");
             assertEquals(List.of(), bob.messages());
             assertEquals(List.of(), alice.messages());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aChangeIsSentEvenIfTheSaveFails(GameTestHelper helper) {
+        try (CapeTestServer server = twoCapes(helper)) {
+            server.start();
+            TestPlayer alice = joinWearing(server, "wizard");
+            CapeServer.current().grant(ALICE, "bingo");
+            CapeServer.current().commit();
+            TestPlayer bob = server.join("Bob");
+            bob.messages();
+
+            server.write("players.json.tmp/blocker", new byte[0]);
+            alice.run("cape equip bingo");
+            assertEquals(List.of(equipped(ALICE, "bingo")), bob.messages());
         }
         helper.succeed();
     }
@@ -169,6 +188,11 @@ public class CapeSyncGameTest {
             assertEquals(Map.of("old", "", "new", hash("new"), "wizard", hash("wizard")),
                     ((CatalogMessage) received.get(0)).changes());
             assertEquals(List.of("new", "wizard"), textureIds(received.subList(1, 3)));
+            for (Object message : received.subList(1, 3)) {
+                TextureMessage texture = (TextureMessage) message;
+                assertEquals(((CatalogMessage) received.get(0)).changes().get(texture.id()),
+                        CapePng.sha256(texture.png()));
+            }
             assertEquals(Map.of(ALICE, ""), ((EquippedMessage) received.get(3)).changes());
         }
         helper.succeed();
