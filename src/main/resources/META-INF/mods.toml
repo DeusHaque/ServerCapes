@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[40,)"
+license="MIT"
+
+[[mods]]
+modId="servercapes"
+version="${mod_version}"
+displayName="Server Capes"
+authors="DeusHaque"
+description='''Capes that the server owns: staff add and grant them, players choose which one to wear.'''
+
+[[dependencies.servercapes]]
+    modId="forge"
+    mandatory=true
+    versionRange="[40,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.servercapes]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.18.2,1.19)"
+    ordering="NONE"
+    side="BOTH"

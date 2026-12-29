@@ -1,0 +1,92 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath group: 'net.minecraftforge.gradle', name: 'ForgeGradle', version: '5.1.+', changing: true
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+
+version = mod_version
+group = 'io.haque.servercapes'
+archivesBaseName = 'servercapes'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+sourceSets {
+    // Tests that need a running server. Never packed into the mod jar
+    gametest {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+minecraft {
+    mappings channel: 'official', version: '1.18.2'
+
+    runs {
+        client {
+            workingDirectory file('run/client')
+            mods { servercapes { source sourceSets.main } }
+        }
+        server {
+            workingDirectory file('run/server')
+            arg 'nogui'
+            mods { servercapes { source sourceSets.main } }
+        }
+        // Starts a dedicated server, runs the game tests and exits by itself
+        gameTestServer {
+            workingDirectory file('run/gametest')
+            // Otherwise ForgeGradle kills the daemon after the run, and a passing run reports a failure
+            forceExit false
+            property 'forge.enabledGameTestNamespaces', 'servercapes'
+            mods { servercapes { source sourceSets.main; source sourceSets.gametest } }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.18.2-40.3.11'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped' }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    filteringCharset = 'UTF-8'
+    inputs.property 'mod_version', mod_version
+    filesMatching('META-INF/mods.toml') {
+        expand mod_version: mod_version
+    }
+}
+
+jar {
+    from 'LICENSE'
+    manifest {
+        attributes([
+                'Specification-Title'   : 'servercapes',
+                'Specification-Vendor'  : 'DeusHaque',
+                'Specification-Version' : '1',
+                'Implementation-Title'  : 'servercapes',
+                'Implementation-Version': mod_version,
+                'Implementation-Vendor' : 'DeusHaque'
+        ])
+    }
+}
+jar.finalizedBy('reobfJar')
