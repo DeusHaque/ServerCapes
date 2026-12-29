@@ -22,7 +22,7 @@ public final class CapePng {
     private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final int IHDR = 0x49484452;
     private static final int IEND = 0x49454E44;
-    private static final String DAMAGED = "the file is damaged or cannot be read";
+    static final String DAMAGED = "the file is damaged or cannot be read";
 
     // The elytra's part of the texture, inclusive
     private static final int WINGS_MIN_X = 22;

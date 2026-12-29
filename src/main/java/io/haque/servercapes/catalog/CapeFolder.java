@@ -38,10 +38,7 @@ public final class CapeFolder {
         int ignored = 0;
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
             for (Path entry : entries) {
-                if (name(entry).toLowerCase(Locale.ROOT).endsWith(ENDING)
-                        // Not isRegularFile: it says false if the attributes cannot be read, which would empty the catalog
-                        && Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
-                                .isRegularFile()) {
+                if (name(entry).toLowerCase(Locale.ROOT).endsWith(ENDING) && mayBeFile(entry)) {
                     files.add(entry);
                 } else {
                     ignored++;
@@ -69,7 +66,7 @@ public final class CapeFolder {
                     png = in.readNBytes(CapePng.MAX_BYTES + 1);
                     problem = png.length > CapePng.MAX_BYTES ? tooBig(Files.size(file)) : CapePng.problem(png);
                 } catch (IOException e) {
-                    problem = "the file is damaged or cannot be read";
+                    problem = CapePng.DAMAGED;
                 }
             }
             if (problem != null) {
@@ -96,6 +93,16 @@ public final class CapeFolder {
                     Math.ceil(validBytes * 10.0 / MIB) / 10, MAX_TOTAL_BYTES / MIB));
         }
         return new Scan(new CapeCatalog(capes, skipped, true), problems, ignored);
+    }
+
+    /** True also if that cannot be told, so that reading the file reports it and its ID is skipped. */
+    private static boolean mayBeFile(Path entry) {
+        try {
+            // Not isRegularFile: it says false if the attributes cannot be read, which would clear that cape
+            return Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile();
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     private static String tooBig(long size) {

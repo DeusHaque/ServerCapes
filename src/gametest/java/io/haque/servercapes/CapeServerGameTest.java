@@ -14,6 +14,7 @@ import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -31,7 +32,19 @@ public class CapeServerGameTest {
 
     @GameTest(template = "empty")
     public static void theFolderIsMadeAtServerStart(GameTestHelper helper) {
-        assertEquals(true, Files.isDirectory(FMLPaths.CONFIGDIR.get().resolve("servercapes").resolve("capes")));
+        Path capes = FMLPaths.CONFIGDIR.get().resolve(ServerCapes.MOD_ID).resolve("capes");
+        deleteIfEmpty(capes);
+        boolean running = CapeServer.current() != null;
+        try {
+            ServerEvents.starting(new ServerStartingEvent(helper.getLevel().getServer()));
+            assertEquals(true, Files.isDirectory(capes));
+            // The test server has no FTB Ranks
+            assertEquals(false, CapeServer.current().hasRanks());
+        } finally {
+            if (!running) {
+                CapeServer.stop();
+            }
+        }
         helper.succeed();
     }
 
@@ -185,6 +198,22 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
+    public static void aFileRemovedWhileStoppedClearsTheSelection(GameTestHelper helper) {
+        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+            wearAndLeave(server);
+            CapeServer.stop();
+            server.removeCape("wizard");
+            server.start();
+            server.putCape("wizard", RED);
+            CapeServer.current().reload();
+            TestPlayer alice = server.join("Alice");
+            assertEquals(null, worn(ALICE));
+            assertEquals(List.of(), alice.chat());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aBadFileKeepsTheOldCatalog(GameTestHelper helper) {
         try (CapeTestServer server = new CapeTestServer(helper, false)) {
             server.putCape("wizard", RED);
@@ -291,6 +320,16 @@ public class CapeServerGameTest {
     private static String read(Path file) {
         try {
             return Files.readString(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void deleteIfEmpty(Path folder) {
+        try {
+            if (Files.isDirectory(folder) && FileUtils.isEmptyDirectory(folder.toFile())) {
+                Files.delete(folder);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
