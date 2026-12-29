@@ -146,7 +146,23 @@ class PlayerStoreTest {
     }
 
     @Test
-    void aFailedWriteIsTriedAgainAtTheNextChangeAndAtStop() throws IOException {
+    void aFailedWriteIsTriedAgainAtTheNextChange() throws IOException {
+        PlayerStore store = PlayerStore.load(file);
+        store.get(ALICE).grants.add("wizard");
+        store.markChanged();
+        Path blocker = Files.createDirectory(folder.resolve("players.json.tmp"));
+        assertThrows(IOException.class, store::saveIfChanged);
+        Files.delete(blocker);
+        store.get(BOB).grants.add("bingo_2027");
+        store.markChanged();
+        store.saveIfChanged();
+        PlayerStore loaded = PlayerStore.load(file);
+        assertEquals(Set.of("wizard"), loaded.get(ALICE).grants);
+        assertEquals(Set.of("bingo_2027"), loaded.get(BOB).grants);
+    }
+
+    @Test
+    void aFailedWriteIsTriedAgainAtStop() throws IOException {
         PlayerStore store = PlayerStore.load(file);
         store.get(ALICE).grants.add("wizard");
         store.markChanged();
