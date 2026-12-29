@@ -22,3 +22,10 @@ description='''Capes that the server owns: staff add and grant them, players cho
     versionRange="[1.18.2,1.19)"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.servercapes]]
+    modId="ftbranks"
+    mandatory=false
+    versionRange="[1802,)"
+    ordering="AFTER"
+    side="BOTH"

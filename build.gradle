@@ -68,11 +68,17 @@ mixin {
 
 repositories {
     mavenCentral()
+    maven { url = 'https://maven.ftb.dev/releases' }
+    maven { url = 'https://maven.architectury.dev' }
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.18.2-40.3.11'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // Only compat/ftbranks uses them, and only if FTB Ranks is installed
+    compileOnly fg.deobf('dev.ftb.mods:ftb-ranks-forge:1802.1.11-build.71') { transitive = false }
+    compileOnly fg.deobf('dev.architectury:architectury-forge:4.12.94') { transitive = false }
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

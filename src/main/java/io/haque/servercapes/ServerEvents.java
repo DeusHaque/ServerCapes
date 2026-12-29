@@ -1,6 +1,7 @@
 package io.haque.servercapes;
 
 import io.haque.servercapes.command.CapeCommand;
+import io.haque.servercapes.compat.ftbranks.FtbRanks;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -8,6 +9,7 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLPaths;
 
@@ -24,7 +26,8 @@ public final class ServerEvents {
 
     @SubscribeEvent
     public static void starting(ServerStartingEvent event) {
-        CapeServer.start(event.getServer(), FMLPaths.CONFIGDIR.get().resolve(ServerCapes.MOD_ID), null);
+        CapeServer.start(event.getServer(), FMLPaths.CONFIGDIR.get().resolve(ServerCapes.MOD_ID),
+                ModList.get().isLoaded(FtbRanks.MOD_ID) ? FtbRanks::mayUse : null);
     }
 
     @SubscribeEvent

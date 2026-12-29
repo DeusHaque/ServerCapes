@@ -1,7 +1,9 @@
 package io.haque.servercapes;
 
+import io.haque.servercapes.compat.ftbranks.FtbRanks;
 import io.haque.servercapes.network.CapeNetwork;
 import net.minecraftforge.fml.IExtensionPoint;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.NetworkConstants;
@@ -16,5 +18,8 @@ public class ServerCapes {
         ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
                 () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY,
                         (version, fromServer) -> true));
+        if (ModList.get().isLoaded(FtbRanks.MOD_ID)) {
+            FtbRanks.onRankChange(CapeServer::requestCheck);
+        }
     }
 }
