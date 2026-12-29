@@ -68,9 +68,7 @@ final class CapeTestServer implements AutoCloseable {
     }
 
     TestPlayer join(String name) {
-        TestPlayer player = TestPlayer.join(server, name, true);
-        players.add(player);
-        return player;
+        return TestPlayer.join(server, name, true, players);
     }
 
     @Override

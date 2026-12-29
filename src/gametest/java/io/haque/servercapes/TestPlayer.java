@@ -34,9 +34,11 @@ final class TestPlayer {
     }
 
     // By hand, because placeNewPlayer needs the profile cache that a game test server lacks
-    static TestPlayer join(MinecraftServer server, String name, boolean hasMod) {
+    static TestPlayer join(MinecraftServer server, String name, boolean hasMod, List<TestPlayer> cleanup) {
         TestPlayer test = new TestPlayer(server, name, hasMod);
         server.getPlayerList().addPlayer(test.player);
+        // Before the event, so that a join that throws still leaves no stray player
+        cleanup.add(test);
         MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(test.player));
         return test;
     }

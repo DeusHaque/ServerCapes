@@ -189,6 +189,9 @@ public class CapeServerGameTest {
         try (CapeTestServer server = new CapeTestServer(helper, false)) {
             server.putCape("wizard", RED);
             server.start();
+            // The rejected scan must differ from the old catalog, or a partial reload would pass
+            server.removeCape("wizard");
+            server.putCape("knight", RED);
             server.write("capes/bad.png", NOT_A_PNG);
             CapeServer.Reload reload = CapeServer.current().reload();
             assertEquals(null, reload.changes());
