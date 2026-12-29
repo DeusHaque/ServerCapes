@@ -1,6 +1,8 @@
 package io.haque.servercapes;
 
+import io.haque.servercapes.command.CapeCommand;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
@@ -13,6 +15,11 @@ import net.minecraftforge.fml.loading.FMLPaths;
 @Mod.EventBusSubscriber(modid = ServerCapes.MOD_ID)
 public final class ServerEvents {
     private ServerEvents() {
+    }
+
+    @SubscribeEvent
+    public static void commands(RegisterCommandsEvent event) {
+        CapeCommand.register(event.getDispatcher());
     }
 
     @SubscribeEvent

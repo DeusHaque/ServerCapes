@@ -7,6 +7,7 @@ import java.util.Set;
 import com.mojang.authlib.GameProfile;
 
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundChatPacket;
@@ -49,6 +50,21 @@ final class TestPlayer {
             MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
             server.getPlayerList().removePlayer(player);
         }
+    }
+
+    /** Runs a command as this player, and returns the chat lines that followed. */
+    List<String> run(String command) {
+        return run(player.createCommandSourceStack(), command);
+    }
+
+    List<String> runAsModerator(String command) {
+        return run(player.createCommandSourceStack().withPermission(2), command);
+    }
+
+    private List<String> run(CommandSourceStack source, String command) {
+        chat();
+        server.getCommands().performCommand(source, command);
+        return chat();
     }
 
     /** The chat lines received since the last call. */

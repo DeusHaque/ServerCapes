@@ -9,9 +9,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
+import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import org.apache.commons.io.FileUtils;
 
@@ -69,6 +73,33 @@ final class CapeTestServer implements AutoCloseable {
 
     TestPlayer join(String name) {
         return TestPlayer.join(server, name, true, players);
+    }
+
+    /** Runs a command as the server console, and returns the lines it was answered with. */
+    List<String> console(String command) {
+        List<String> lines = new ArrayList<>();
+        server.getCommands().performCommand(server.createCommandSourceStack().withSource(new CommandSource() {
+            @Override
+            public void sendMessage(Component message, UUID sender) {
+                lines.add(message.getString());
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return true;
+            }
+        }), command);
+        return lines;
     }
 
     @Override
