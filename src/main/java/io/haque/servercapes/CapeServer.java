@@ -221,6 +221,8 @@ public final class CapeServer {
             changes = catalog.changesTo(scan.catalog());
             catalog = scan.catalog();
             sendCatalogChanges(changes);
+        } else {
+            catalog = catalog.afterRejected(scan.catalog());
         }
         LOGGER.info("Reload {}: {} capes, {} problems, {} other items",
                 changes == null ? "rejected" : "done", catalog.capes().size(), scan.problems().size(), scan.ignored());

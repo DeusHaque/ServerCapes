@@ -270,6 +270,36 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
+    public static void unlockingWithABadFileKeepsSelectionsOfNewCapes(GameTestHelper helper) {
+        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            server.putCape("knight", RED);
+            server.write("capes/bad.png", NOT_A_PNG);
+            String knight = "\":{\"grants\":[\"knight\"],\"equipped\":\"knight\",\"announced\":[\"knight\"]}";
+            server.write("players.json", ("{\"players\":{\"" + ALICE + knight + ",\"" + BOB + knight + "}}")
+                    .getBytes(StandardCharsets.UTF_8));
+
+            CapeServer.current().reload();
+            assertEquals(false, CapeServer.current().isLocked());
+            // The checks after the reload must keep it too
+            CapeServer.requestCheck();
+            CapeServer.current().tick();
+            assertEquals("knight", worn(ALICE));
+            assertEquals("knight", worn(BOB));
+
+            server.removeCape("bad");
+            CapeServer.current().reload();
+            assertEquals(true, CapeServer.current().catalog().contains("knight"));
+            assertEquals("knight", worn(ALICE));
+            assertEquals("knight", worn(BOB));
+            assertEquals(List.of(), alice.chat());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aWriteFailureIsReportedAndKeptInMemory(GameTestHelper helper) {
         try (CapeTestServer server = new CapeTestServer(helper, false)) {
             server.putCape("wizard", RED);

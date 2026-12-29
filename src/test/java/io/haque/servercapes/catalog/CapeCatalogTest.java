@@ -31,6 +31,17 @@ class CapeCatalogTest {
     }
 
     @Test
+    void afterARejectedScanOnlyMissingFilesAreGone() {
+        CapeCatalog old = new CapeCatalog(capes("wizard"), Set.of(), true);
+        CapeCatalog kept = old.afterRejected(new CapeCatalog(capes("new"), Set.of("broken"), true));
+        assertEquals(Set.of("wizard"), kept.capes().keySet());
+        assertFalse(kept.isGone("new"));
+        assertFalse(kept.isGone("broken"));
+        assertTrue(kept.isGone("removed"));
+        assertFalse(old.afterRejected(CapeCatalog.unreadable()).isGone("removed"));
+    }
+
+    @Test
     void changesListsAddedChangedAndRemoved() {
         CapeCatalog old = new CapeCatalog(capes("a:h1", "b:h1", "c:h1"), Set.of(), true);
         CapeCatalog next = new CapeCatalog(capes("b:h1", "c:h2", "d:h1"), Set.of(), true);

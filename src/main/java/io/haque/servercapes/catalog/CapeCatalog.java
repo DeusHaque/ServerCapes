@@ -1,6 +1,7 @@
 package io.haque.servercapes.catalog;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -26,6 +27,14 @@ public record CapeCatalog(SortedMap<String, Cape> capes, Set<String> skipped, bo
     /** Whether the file is really missing, so that selections of it may be cleared. */
     public boolean isGone(String id) {
         return folderReadable && !contains(id) && !skipped.contains(id);
+    }
+
+    /** These capes still, but knowing which files a rejected scan found, so that none of those counts as gone. */
+    public CapeCatalog afterRejected(CapeCatalog scanned) {
+        Set<String> present = new HashSet<>(skipped);
+        present.addAll(scanned.skipped);
+        present.addAll(scanned.capes.keySet());
+        return new CapeCatalog(capes, present, folderReadable && scanned.folderReadable);
     }
 
     public Changes changesTo(CapeCatalog next) {
