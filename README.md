@@ -78,7 +78,7 @@ Restore the backup: if capes are locked, copy `players.json.bak` over `players.j
 - No grants for players who have never joined.
 - No custom capes for players without the mod or with an incompatible version.
 - A rank change that depends on a condition (such as being OP) can take 30 seconds.
-- Vault Hunters hides capes while its wings are shown and with the Frozen Throne chestplate.
+- Vault Hunters hides capes while its wings are shown and with the Frozen Throne chestplate. It also hides Mojang capes with any other Vault chestplate; custom capes show there.
 
 ## Building
 

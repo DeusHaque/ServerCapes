@@ -6,7 +6,8 @@
   "refmap": "servercapes.refmap.json",
   "client": [
     "MixinAbstractClientPlayer",
-    "MixinCapeLayer"
+    "MixinCapeLayer",
+    "MixinVaultCapeHiding"
   ],
   "injectors": {
     "defaultRequire": 1
