@@ -22,7 +22,7 @@ Upload, replace or delete files in `config/servercapes/capes/` on the server, th
 
 - One bad file stops the whole reload. The old capes stay, and the answer names the problems. (At server start, bad files are skipped instead.)
 - Replacing a file under the same name keeps who has it and who wears it.
-- Removing a file takes the cape off everyone wearing it. Grants stay and work again when the file is back.
+- Removing a file takes the cape off everyone wearing it. Grants stay and work again when the file is back, but nobody wears the cape again by itself. To change an image, overwrite the file; do not remove it first.
 
 ## Commands
 
@@ -65,11 +65,11 @@ Edit it only while the server is stopped or capes are locked. Otherwise the next
 
 Capes are **locked** when the server cannot read this file. The log says why. Nothing is written, nobody wears a custom cape, and only `/cape reload` and `/cape listall` work. Fix the file, then run `/cape reload`.
 
-Restore the backup: copy `players.json.bak` over `players.json`, then run `/cape reload`. If capes are not locked, stop the server before you copy. The backup is one save older, so check for missing changes.
+Restore the backup: if capes are locked, copy `players.json.bak` over `players.json`, then run `/cape reload`. If capes are not locked, stop the server, copy the file, then start the server. The backup is one save older, so check for missing changes.
 
 ## New season
 
-- To keep capes and grants, copy `config/servercapes/`. To start fresh, delete `players.json`.
+- Stop the server first. Then copy `config/servercapes/` to keep capes and grants, or delete `players.json` to start fresh. A running server writes the old data back at its next save.
 - Rank data is in `<world>/serverconfig/ftbranks/`. A new world resets rank capes unless you copy those files too.
 - Keep `usernamecache.json` in the server folder. Without it, offline names work only after the player joins again.
 
