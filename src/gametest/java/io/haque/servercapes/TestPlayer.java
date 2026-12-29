@@ -1,0 +1,62 @@
+package io.haque.servercapes;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import com.mojang.authlib.GameProfile;
+
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundChatPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.network.MCRegisterPacketHandler;
+
+/** A player that exists only as a fake connection, whose packets the test can read. */
+final class TestPlayer {
+    final ServerPlayer player;
+    private final MinecraftServer server;
+    private final EmbeddedChannel channel;
+
+    private TestPlayer(MinecraftServer server, String name, boolean hasMod) {
+        this.server = server;
+        player = new ServerPlayer(server, server.overworld(), new GameProfile(Player.createPlayerUUID(name), name));
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        channel = new EmbeddedChannel(connection);
+        new ServerGamePacketListenerImpl(server, connection, player);
+        MCRegisterPacketHandler.INSTANCE.addChannels(Set.of(), connection);
+    }
+
+    // By hand, because placeNewPlayer needs the profile cache that a game test server lacks
+    static TestPlayer join(MinecraftServer server, String name, boolean hasMod) {
+        TestPlayer test = new TestPlayer(server, name, hasMod);
+        server.getPlayerList().addPlayer(test.player);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(test.player));
+        return test;
+    }
+
+    /** Does nothing if the player has already left. */
+    void leave() {
+        if (server.getPlayerList().getPlayers().contains(player)) {
+            MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
+            server.getPlayerList().removePlayer(player);
+        }
+    }
+
+    /** The chat lines received since the last call. */
+    List<String> chat() {
+        List<String> lines = new ArrayList<>();
+        for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) {
+            if (packet instanceof ClientboundChatPacket chat) {
+                lines.add(chat.getMessage().getString());
+            }
+        }
+        return lines;
+    }
+}
