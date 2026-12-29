@@ -307,6 +307,10 @@ public class CapeCommandGameTest {
             server.write("players.json.tmp/blocker", "text".getBytes(StandardCharsets.UTF_8));
             assertEquals(List.of("Granted wizard to Alice.", CapeTexts.WRITE_FAILED),
                     server.console("cape grant Alice wizard"));
+            // Only a change is written, so this reload takes a worn cape away
+            server.removeCape("wizard");
+            assertEquals(List.of("Loaded 0 capes: 0 added, 0 changed, 1 removed.", CapeTexts.WRITE_FAILED),
+                    server.console("cape reload"));
         }
         helper.succeed();
     }
@@ -323,6 +327,8 @@ public class CapeCommandGameTest {
                 bob.chat();
                 alice.runAsModerator("cape grant Carol wizard");
                 assertEquals(List.of("[Alice: Granted wizard to Carol.]"), bob.chat());
+                alice.runAsModerator("cape set Carol wizard");
+                assertEquals(List.of("[Alice: Carol is now wearing the wizard cape.]"), bob.chat());
             } finally {
                 players.deop(bob.player.getGameProfile());
             }

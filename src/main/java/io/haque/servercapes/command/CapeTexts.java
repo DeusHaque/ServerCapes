@@ -8,6 +8,7 @@ import java.util.List;
 public final class CapeTexts {
     public static final String FOLDER = "config/servercapes/capes";
     private static final int MAX_PROBLEM_LINES = 10;
+    private static final String NONE = "none";
 
     public static final String NO_CAPES_YET = "You have no capes yet.";
     public static final String UNEQUIPPED = "Your cape is off. Your Mojang cape shows if you have one.";
@@ -28,7 +29,7 @@ public final class CapeTexts {
     }
 
     public static String equipped(String cape) {
-        return "Equipped: " + cape;
+        return "Equipped: " + (cape == null ? NONE : cape);
     }
 
     public static String nowWearing(String id) {
@@ -146,6 +147,6 @@ public final class CapeTexts {
     }
 
     private static String orNone(Collection<String> values) {
-        return values.isEmpty() ? "none" : String.join(", ", values);
+        return values.isEmpty() ? NONE : String.join(", ", values);
     }
 }

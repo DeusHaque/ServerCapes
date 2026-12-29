@@ -7,6 +7,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -38,7 +39,9 @@ public final class CapeFolder {
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
             for (Path entry : entries) {
                 if (name(entry).toLowerCase(Locale.ROOT).endsWith(ENDING)
-                        && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                        // Not isRegularFile: it says false if the attributes cannot be read, which would empty the catalog
+                        && Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                                .isRegularFile()) {
                     files.add(entry);
                 } else {
                     ignored++;

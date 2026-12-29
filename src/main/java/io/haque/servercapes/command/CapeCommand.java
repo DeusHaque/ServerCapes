@@ -299,7 +299,7 @@ public final class CapeCommand {
     }
 
     private static String equippedLine(CapeServer capes, PlayerCapes data) {
-        return CapeTexts.equipped(data.equipped == null ? "none" : label(capes, data.equipped));
+        return CapeTexts.equipped(data.equipped == null ? null : label(capes, data.equipped));
     }
 
     private static String label(CapeServer capes, String id) {

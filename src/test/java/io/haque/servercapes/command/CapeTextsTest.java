@@ -38,7 +38,7 @@ class CapeTextsTest {
 
     @Test
     void writesNoneForEmptyValues() {
-        assertEquals("Equipped: none", CapeTexts.equipped("none"));
+        assertEquals("Equipped: none", CapeTexts.equipped(null));
         assertEquals("Permanent grants: none", CapeTexts.permanentGrants(List.of()));
         assertEquals("Through ranks: none", CapeTexts.throughRanks(List.of()));
     }

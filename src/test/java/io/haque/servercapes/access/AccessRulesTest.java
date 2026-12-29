@@ -132,6 +132,7 @@ class AccessRulesTest {
         PlayerCapes player = player("old", "old");
         AccessRules.Outcome outcome = check(player);
         assertEquals("old", outcome.lost());
+        assertTrue(outcome.changed());
         assertNull(player.equipped);
         assertEquals(Set.of("old"), player.announced);
     }

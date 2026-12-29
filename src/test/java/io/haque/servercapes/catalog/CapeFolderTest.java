@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import io.haque.servercapes.TestPngs;
 import org.junit.jupiter.api.Test;
@@ -126,8 +127,21 @@ class CapeFolderTest {
             put(String.format("c%02d.png", i), padded);
         }
         CapeFolder.Scan scan = CapeFolder.read(folder);
-        assertEquals(34, scan.catalog().capes().size());
-        assertEquals(6, scan.catalog().skipped().size());
+        assertEquals(IntStream.range(0, 34).mapToObj(i -> String.format("c%02d", i)).toList(), ids(scan));
+        assertEquals(Set.of("c34", "c35", "c36", "c37", "c38", "c39"), scan.catalog().skipped());
         assertEquals(List.of("The capes are too large together: 2.4 MiB, the limit is 2 MiB"), scan.problems());
+    }
+
+    @Test
+    void aSmallFileAfterTheTotalLimitStillFits() throws IOException {
+        byte[] padded = Arrays.copyOf(VALID, 61_440);
+        for (int i = 0; i < 40; i++) {
+            put(String.format("c%02d.png", i), padded);
+        }
+        put("z.png", VALID);
+        CapeFolder.Scan scan = CapeFolder.read(folder);
+        assertEquals(35, scan.catalog().capes().size());
+        assertTrue(scan.catalog().contains("z"));
+        assertEquals(Set.of("c34", "c35", "c36", "c37", "c38", "c39"), scan.catalog().skipped());
     }
 }
