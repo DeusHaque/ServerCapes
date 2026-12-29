@@ -20,8 +20,12 @@ archivesBaseName = 'servercapes'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
+    test {
+        java.srcDir 'src/sharedTest/java'
+    }
     // Tests that need a running server. Never packed into the mod jar
     gametest {
+        java.srcDir 'src/sharedTest/java'
         compileClasspath += main.output + main.compileClasspath
         runtimeClasspath += main.output + main.runtimeClasspath
     }
