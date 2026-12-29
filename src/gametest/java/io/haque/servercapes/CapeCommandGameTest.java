@@ -33,12 +33,12 @@ public class CapeCommandGameTest {
     public static void listShowsOwnCapesAndTheEquippedOne(GameTestHelper helper) {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
-            assertEquals(List.of("You have no capes yet."), alice.run("cape list"));
+            assertEquals(List.of("Capes » You have no capes yet."), alice.run("cape list"));
             grant(ALICE, "wizard");
             grant(ALICE, "bingo");
-            assertEquals(List.of("Your capes (2): bingo, wizard", "Equipped: wizard"), alice.run("cape list"));
+            assertEquals(List.of("Capes » Your capes (2): bingo, wizard (worn)"), alice.run("cape list"));
             alice.run("cape unequip");
-            assertEquals(List.of("Your capes (2): bingo, wizard", "Equipped: none"), alice.run("cape list"));
+            assertEquals(List.of("Capes » Your capes (2): bingo, wizard"), alice.run("cape list"));
         }
         helper.succeed();
     }
@@ -49,16 +49,18 @@ public class CapeCommandGameTest {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "wizard");
             grant(ALICE, "bingo");
-            assertEquals(List.of("You are now wearing the bingo cape."), alice.run("cape equip bingo"));
+            assertEquals(List.of("Capes » You are now wearing the bingo cape. [Take off]"),
+                    alice.run("cape equip bingo"));
             assertEquals("bingo", worn(ALICE));
             alice = rejoin(server, alice);
-            assertEquals(List.of("You are already wearing the bingo cape."), alice.run("cape equip bingo"));
+            assertEquals(List.of("Capes » You are already wearing the bingo cape. [Take off]"),
+                    alice.run("cape equip bingo"));
             alice = rejoin(server, alice);
-            assertEquals(List.of("Your cape is off. Your Mojang cape shows if you have one."),
+            assertEquals(List.of("Capes » Your cape is off. Your Mojang cape shows if you have one."),
                     alice.run("cape unequip"));
             assertEquals(null, worn(ALICE));
             alice = rejoin(server, alice);
-            assertEquals(List.of("You have no cape equipped."), alice.run("cape unequip"));
+            assertEquals(List.of("Capes » You have no cape equipped."), alice.run("cape unequip"));
         }
         helper.succeed();
     }
@@ -67,10 +69,10 @@ public class CapeCommandGameTest {
     public static void equipDoesNotRevealOtherCapes(GameTestHelper helper) {
         try (CapeTestServer server = start(helper, "wizard")) {
             TestPlayer alice = server.join("Alice");
-            assertEquals(List.of("You do not have a cape called \"wizard\". Use /cape list to see your capes."),
+            assertEquals(List.of("Capes » You do not have a cape called \"wizard\". [My capes]"),
                     alice.run("cape equip wizard"));
             alice = rejoin(server, alice);
-            assertEquals(List.of("You do not have a cape called \"wizrd\". Use /cape list to see your capes."),
+            assertEquals(List.of("Capes » You do not have a cape called \"wizrd\". [My capes]"),
                     alice.run("cape equip wizrd"));
         }
         helper.succeed();
@@ -83,7 +85,8 @@ public class CapeCommandGameTest {
             grant(ALICE, "wizard");
             grant(ALICE, "bingo");
             alice.run("cape equip bingo");
-            assertEquals(List.of("Wait a moment before you change your cape again."), alice.run("cape unequip"));
+            assertEquals(List.of("Capes » Wait a moment before you change your cape again."),
+                    alice.run("cape unequip"));
             assertEquals("bingo", worn(ALICE));
         }
         helper.succeed();
@@ -96,7 +99,7 @@ public class CapeCommandGameTest {
             alice.chat();
             CommandSourceStack operator = alice.player.createCommandSourceStack().withPermission(4);
             helper.getLevel().getServer().getCommands().performCommand(operator, "cape equip wizard");
-            assertEquals(List.of(CapeTexts.notYours("wizard")), alice.chat());
+            assertEquals(List.of(CapeTexts.notYours("wizard").getString()), alice.chat());
             assertEquals(null, worn(ALICE));
         }
         helper.succeed();
@@ -124,14 +127,15 @@ public class CapeCommandGameTest {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             TestPlayer bob = server.join("Bob");
-            assertEquals(List.of("Granted wizard to Alice."), bob.runAsModerator("cape grant Alice wizard"));
-            assertEquals(List.of("Alice already has a grant for wizard. Nothing changed."),
+            assertEquals(List.of("Capes » Granted wizard to Alice."), bob.runAsModerator("cape grant Alice wizard"));
+            assertEquals(List.of("Capes » Alice already has a grant for wizard. Nothing changed."),
                     bob.runAsModerator("cape grant Alice wizard"));
-            assertEquals(List.of("There is no cape called \"wizrd\". Use /cape listall to see all capes."),
+            assertEquals(List.of("Capes » There is no cape called \"wizrd\". Use /cape listall to see all capes."),
                     bob.runAsModerator("cape grant Alice wizrd"));
-            assertEquals(List.of("No player called \"Nobody\" has joined this server. Players must join once first."),
+            assertEquals(List.of("Capes » No player called \"Nobody\" has joined this server. "
+                    + "Players must join once first."),
                     bob.runAsModerator("cape grant Nobody wizard"));
-            assertEquals(List.of("No player called \"" + ALICE
+            assertEquals(List.of("Capes » No player called \"" + ALICE
                             + "\" has joined this server. Players must join once first."),
                     bob.runAsModerator("cape grant " + ALICE + " wizard"));
         }
@@ -142,7 +146,7 @@ public class CapeCommandGameTest {
     public static void grantFindsAnOfflinePlayerInAnyCase(GameTestHelper helper) {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice").leave();
-            assertEquals(List.of("Granted wizard to Alice."), server.console("cape grant ALICE wizard"));
+            assertEquals(List.of("Capes » Granted wizard to Alice."), server.console("cape grant ALICE wizard"));
             assertEquals(Set.of("wizard"), grants(ALICE));
         }
         helper.succeed();
@@ -155,7 +159,7 @@ public class CapeCommandGameTest {
             server.join("Bob");
             server.join("Carol");
             grant(ALICE, "wizard");
-            assertEquals(List.of("Granted wizard to 2 players. 1 already had it."),
+            assertEquals(List.of("Capes » Granted wizard to 2 players. 1 already had it."),
                     server.console("cape grant @a wizard"));
         }
         helper.succeed();
@@ -177,7 +181,7 @@ public class CapeCommandGameTest {
             server.join("Alice").leave();
             // Bob is who @a finds, so reading the selector of execute instead of the name would grant him
             server.join("Bob");
-            assertEquals(List.of("Granted wizard to Alice."),
+            assertEquals(List.of("Capes » Granted wizard to Alice."),
                     server.console("execute as @a run cape grant Alice wizard"));
             assertEquals(Set.of("wizard"), grants(ALICE));
             assertEquals(Set.of(), grants(BOB));
@@ -192,17 +196,18 @@ public class CapeCommandGameTest {
             server.join("Bob");
             server.join("Carol");
             grant(ALICE, "wizard");
-            assertEquals(List.of("Revoked wizard from Alice."), server.console("cape revoke Alice wizard"));
-            assertEquals(List.of("Alice has no grant for wizard. Nothing changed."),
+            assertEquals(List.of("Capes » Revoked wizard from Alice."), server.console("cape revoke Alice wizard"));
+            assertEquals(List.of("Capes » Alice has no grant for wizard. Nothing changed."),
                     server.console("cape revoke Alice wizard"));
             grant(ALICE, "wizard");
             grant(BOB, "wizard");
-            assertEquals(List.of("Revoked wizard from 2 players. 1 did not have it."),
+            assertEquals(List.of("Capes » Revoked wizard from 2 players. 1 did not have it."),
                     server.console("cape revoke @a wizard"));
-            assertEquals(List.of("\"Wiz.ard\" is not a valid cape ID. Use a-z, 0-9, _ and -."),
+            assertEquals(List.of("Capes » \"Wiz.ard\" is not a valid cape ID. Use a-z, 0-9, _ and -."),
                     server.console("cape revoke Alice Wiz.ard"));
             grant(ALICE, "old_cape");
-            assertEquals(List.of("Revoked old_cape from Alice."), server.console("cape revoke Alice old_cape"));
+            assertEquals(List.of("Capes » Revoked old_cape from Alice."),
+                    server.console("cape revoke Alice old_cape"));
             assertEquals(Set.of(), grants(ALICE));
         }
         helper.succeed();
@@ -213,17 +218,19 @@ public class CapeCommandGameTest {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             TestPlayer bob = server.join("Bob");
-            assertEquals(List.of("Alice does not have the wizard cape. Use /cape grant first."),
+            assertEquals(List.of("Capes » Alice does not have the wizard cape. Use /cape grant first."),
                     bob.runAsModerator("cape set Alice wizard"));
             assertEquals(null, worn(ALICE));
             grant(ALICE, "bingo");
             grant(ALICE, "wizard");
             alice.chat();
-            assertEquals(List.of("Alice is now wearing the wizard cape."), bob.runAsModerator("cape set Alice wizard"));
-            assertEquals(List.of("A moderator equipped the wizard cape for you. Use /cape unequip to take it off."),
+            assertEquals(List.of("Capes » Alice is now wearing the wizard cape."),
+                    bob.runAsModerator("cape set Alice wizard"));
+            assertEquals(List.of("Capes » A moderator equipped the wizard cape for you. [Take off]"),
                     alice.chat());
             assertEquals("wizard", worn(ALICE));
-            assertEquals(List.of("Alice is now wearing the wizard cape."), bob.runAsModerator("cape set Alice wizard"));
+            assertEquals(List.of("Capes » Alice is now wearing the wizard cape."),
+                    bob.runAsModerator("cape set Alice wizard"));
             assertEquals(List.of(), alice.chat());
             assertEquals(List.of("Only one player is allowed, but the provided selector allows more than one"),
                     server.console("cape set @a wizard"));
@@ -238,8 +245,8 @@ public class CapeCommandGameTest {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             grant(ALICE, "old_cape");
-            assertEquals(List.of("Alice", "Permanent grants: old_cape (no valid file)",
-                            "Through ranks: FTB Ranks is not installed", "Equipped: none"),
+            assertEquals(List.of("Capes » Alice\n  Permanent grants: old_cape (no valid file)"
+                            + "\n  Through ranks: FTB Ranks is not installed\n  Equipped: none"),
                     server.console("cape info Alice"));
         }
         try (CapeTestServer server = new CapeTestServer(helper, true)) {
@@ -247,11 +254,12 @@ public class CapeCommandGameTest {
             server.ranks.add("Alice wizard");
             server.start();
             TestPlayer alice = server.join("Alice");
-            assertEquals(List.of("Alice", "Permanent grants: none", "Through ranks: wizard", "Equipped: wizard"),
+            assertEquals(List.of("Capes » Alice\n  Permanent grants: none"
+                    + "\n  Through ranks: wizard\n  Equipped: wizard"),
                     server.console("cape info Alice"));
             alice.leave();
-            assertEquals(List.of("Alice", "Permanent grants: none",
-                            "Through ranks: unknown while the player is offline", "Equipped: wizard"),
+            assertEquals(List.of("Capes » Alice\n  Permanent grants: none"
+                            + "\n  Through ranks: unknown while the player is offline\n  Equipped: wizard"),
                     server.console("cape info Alice"));
         }
         helper.succeed();
@@ -260,17 +268,18 @@ public class CapeCommandGameTest {
     @GameTest(template = "empty")
     public static void listallAndReloadAnswers(GameTestHelper helper) {
         try (CapeTestServer server = start(helper)) {
-            assertEquals(List.of("There are no capes. Put PNG files in config/servercapes/capes and run /cape reload."),
+            assertEquals(List.of("Capes » There are no capes. "
+                    + "Put PNG files in config/servercapes/capes and run /cape reload."),
                     server.console("cape listall"));
             server.putCape("wizard", RED);
             server.putCape("bingo", RED);
             server.write("capes/notes.txt", "text".getBytes(StandardCharsets.UTF_8));
-            assertEquals(List.of("Loaded 2 capes: 2 added, 0 changed, 0 removed.",
-                    "Ignored 1 item that is not a cape PNG."), server.console("cape reload"));
-            assertEquals(List.of("2 capes: bingo, wizard"), server.console("cape listall"));
+            assertEquals(List.of("Capes » Loaded 2 capes: 2 added, 0 changed, 0 removed."
+                    + "\n  Ignored 1 item that is not a cape PNG."), server.console("cape reload"));
+            assertEquals(List.of("Capes » 2 capes: bingo, wizard"), server.console("cape listall"));
             server.write("capes/bad.png", "text".getBytes(StandardCharsets.UTF_8));
-            assertEquals(List.of("Nothing was changed. 1 problem in config/servercapes/capes:",
-                    "bad.png: not a PNG file"), server.console("cape reload"));
+            assertEquals(List.of("Capes » Nothing was changed. 1 problem in config/servercapes/capes:"
+                    + "\n  bad.png: not a PNG file"), server.console("cape reload"));
         }
         helper.succeed();
     }
@@ -282,7 +291,7 @@ public class CapeCommandGameTest {
             server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
             server.start();
             TestPlayer alice = server.join("Alice");
-            List<String> locked = List.of(CapeTexts.LOCKED);
+            List<String> locked = List.of(CapeTexts.LOCKED.getString());
             for (String command : List.of("cape list", "cape equip x", "cape unequip")) {
                 assertEquals(locked, alice.run(command));
             }
@@ -290,8 +299,9 @@ public class CapeCommandGameTest {
                     "cape info Alice", "cape set Alice wizard")) {
                 assertEquals(locked, server.console(command));
             }
-            assertEquals(List.of("1 cape: wizard"), server.console("cape listall"));
-            assertEquals(List.of("Loaded 1 cape: 0 added, 0 changed, 0 removed.", CapeTexts.STILL_LOCKED),
+            assertEquals(List.of("Capes » 1 cape: wizard"), server.console("cape listall"));
+            assertEquals(List.of("Capes » Loaded 1 cape: 0 added, 0 changed, 0 removed.",
+                    CapeTexts.STILL_LOCKED.getString()),
                     server.console("cape reload"));
             assertEquals("{", Files.readString(server.folder.resolve("players.json")));
         } catch (IOException e) {
@@ -305,11 +315,12 @@ public class CapeCommandGameTest {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             server.write("players.json.tmp/blocker", "text".getBytes(StandardCharsets.UTF_8));
-            assertEquals(List.of("Granted wizard to Alice.", CapeTexts.WRITE_FAILED),
+            assertEquals(List.of("Capes » Granted wizard to Alice.", CapeTexts.WRITE_FAILED.getString()),
                     server.console("cape grant Alice wizard"));
             // Only a change is written, so this reload takes a worn cape away
             server.removeCape("wizard");
-            assertEquals(List.of("Loaded 0 capes: 0 added, 0 changed, 1 removed.", CapeTexts.WRITE_FAILED),
+            assertEquals(List.of("Capes » Loaded 0 capes: 0 added, 0 changed, 1 removed.",
+                    CapeTexts.WRITE_FAILED.getString()),
                     server.console("cape reload"));
         }
         helper.succeed();
@@ -326,12 +337,96 @@ public class CapeCommandGameTest {
             try {
                 bob.chat();
                 alice.runAsModerator("cape grant Carol wizard");
-                assertEquals(List.of("[Alice: Granted wizard to Carol.]"), bob.chat());
+                List<String> copies = bob.styledChat();
+                assertEquals(1, copies.size());
+                // Before it comes vanilla's "[Alice: ", with a tooltip
+                assertEquals("{gold|italic}Capes{gray|italic} » Granted {aqua|italic}wizard{gray|italic} to Carol.]",
+                        copies.get(0).substring(copies.get(0).indexOf("{gold")));
                 alice.runAsModerator("cape set Carol wizard");
-                assertEquals(List.of("[Alice: Carol is now wearing the wizard cape.]"), bob.chat());
+                assertEquals(List.of("[Alice: Capes » Carol is now wearing the wizard cape.]"), bob.chat());
             } finally {
                 players.deop(bob.player.getGameProfile());
             }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void errorsAreRedButKeepTheirOtherColours(GameTestHelper helper) {
+        try (CapeTestServer server = start(helper, "wizard")) {
+            server.join("Alice");
+            TestPlayer bob = server.join("Bob");
+            assertEquals(List.of("{gold}Capes{gray} » {red}You do not have a cape called \"wizard\". "
+                            + "{yellow|run_command|/cape list|Click to see your capes}[My capes]"),
+                    bob.runStyled("cape equip wizard"));
+            // Thrown, not sent with sendFailure
+            assertEquals(List.of("{gold}Capes{gray} » {red}Wait a moment before you change your cape again."),
+                    bob.runStyled("cape unequip"));
+            server.write("capes/bad.png", "text".getBytes(StandardCharsets.UTF_8));
+            assertEquals(List.of("{gold}Capes{gray} » {red}Nothing was changed. 1 problem in "
+                            + "config/servercapes/capes:{gray}\n  bad.png: not a PNG file"),
+                    bob.runStyled("cape reload"));
+            server.write("players.json.tmp/blocker", "text".getBytes(StandardCharsets.UTF_8));
+            List<String> granted = bob.runStyled("cape grant Alice wizard");
+            assertEquals(2, granted.size());
+            assertEquals("{gold}Capes{gray} » {yellow}Warning: players.json could not be written. "
+                    + "The change is active but is lost if the server stops. See the server log.", granted.get(1));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void clicksDoWhatTheySay(GameTestHelper helper) {
+        try (CapeTestServer server = start(helper, "wizard", "bingo")) {
+            TestPlayer alice = server.join("Alice");
+            alice.chat();
+            grant(ALICE, "wizard");
+            grant(ALICE, "bingo");
+            List<String> unlocked = alice.styledChat();
+            assertEquals(2, unlocked.size());
+            assertEquals(true, unlocked.get(0).endsWith(
+                    "{yellow|run_command|/cape unequip|Click to take off your cape}[Take off]"));
+            assertEquals(true, unlocked.get(1).endsWith(
+                    "{yellow|run_command|/cape equip bingo|Click to wear this cape}[Wear]"));
+            alice.run("/cape equip bingo");
+            assertEquals("bingo", worn(ALICE));
+            alice = rejoin(server, alice);
+            alice.run("/cape unequip");
+            assertEquals(null, worn(ALICE));
+            assertEquals(List.of("Capes » Your capes (2): bingo, wizard"), alice.run("/cape list"));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void listNamesASelectedCapeWhoseFileWasSkipped(GameTestHelper helper) {
+        try (CapeTestServer server = start(helper, "wizard", "bingo")) {
+            TestPlayer alice = server.join("Alice");
+            grant(ALICE, "wizard");
+            grant(ALICE, "bingo");
+            alice.leave();
+            server.write("capes/wizard.png", "text".getBytes(StandardCharsets.UTF_8));
+            CapeServer.stop();
+            server.start();
+            alice = server.join("Alice");
+            assertEquals(List.of("Capes » Your capes (1): bingo\n  Equipped: wizard (no valid file)"),
+                    alice.run("cape list"));
+            CapeServer.current().revoke(ALICE, "bingo");
+            assertEquals(List.of("Capes » You have no capes yet.\n  Equipped: wizard (no valid file)"),
+                    alice.run("cape list"));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void listNamesACapeThatWasLostButNotCheckedYet(GameTestHelper helper) {
+        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+            server.putCape("wizard", RED);
+            server.ranks.add("Alice wizard");
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            server.ranks.clear();
+            assertEquals(List.of("Capes » You have no capes yet.\n  Equipped: wizard"), alice.run("cape list"));
         }
         helper.succeed();
     }

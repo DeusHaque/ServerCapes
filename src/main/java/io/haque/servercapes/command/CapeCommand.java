@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
-import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -35,7 +35,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.GameProfileArgument;
-import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.UsernameCache;
@@ -56,7 +56,7 @@ public final class CapeCommand {
     };
 
     private interface SeveralText {
-        String of(String cape, int changed, int unchanged);
+        Component of(String cape, int changed, int unchanged);
     }
 
     private CapeCommand() {
@@ -87,13 +87,8 @@ public final class CapeCommand {
     private static int list(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
         CapeServer capes = unlocked();
-        SortedSet<String> access = capes.access(player);
-        if (access.isEmpty()) {
-            say(context, CapeTexts.NO_CAPES_YET);
-        } else {
-            say(context, CapeTexts.yourCapes(access));
-            say(context, equippedLine(capes, capes.player(player.getUUID())));
-        }
+        say(context, CapeTexts.yourCapes(capes.access(player), capes.player(player.getUUID()).equipped,
+                capes.catalog()::contains));
         return 1;
     }
 
@@ -150,8 +145,8 @@ public final class CapeCommand {
     }
 
     private static int change(CommandContext<CommandSourceStack> context, CapeServer capes, String cape,
-            BiPredicate<UUID, String> change, String log, BinaryOperator<String> done,
-            BinaryOperator<String> nothing, SeveralText several) throws CommandSyntaxException {
+            BiPredicate<UUID, String> change, String log, BiFunction<String, String, Component> done,
+            BiFunction<String, String, Component> nothing, SeveralText several) throws CommandSyntaxException {
         List<PlayerNames.Target> targets = targets(context, "targets");
         int changed = 0;
         for (PlayerNames.Target target : targets) {
@@ -183,7 +178,7 @@ public final class CapeCommand {
         boolean changed = allowed && !cape.equals(capes.player(target.id()).equipped);
         if (changed) {
             capes.wear(target.id(), cape);
-            player.sendMessage(new TextComponent(CapeTexts.setForYou(cape)), Util.NIL_UUID);
+            player.sendMessage(CapeTexts.setForYou(cape), Util.NIL_UUID);
             LOGGER.info("Set {} on {} ({}), by {}", cape, target.name(), target.id(), actor(context.getSource()));
         }
         boolean saved = capes.commit();
@@ -201,16 +196,15 @@ public final class CapeCommand {
         PlayerNames.Target target = target(context);
         PlayerCapes data = capes.player(target.id());
         ServerPlayer player = capes.online(target.id());
-        say(context, target.name());
-        say(context, CapeTexts.permanentGrants(data.grants.stream().map(id -> label(capes, id)).toList()));
+        Component ranks;
         if (!capes.hasRanks()) {
-            say(context, CapeTexts.RANKS_NOT_INSTALLED);
+            ranks = CapeTexts.RANKS_NOT_INSTALLED;
         } else if (player == null) {
-            say(context, CapeTexts.RANKS_UNKNOWN);
+            ranks = CapeTexts.RANKS_UNKNOWN;
         } else {
-            say(context, CapeTexts.throughRanks(capes.rankCapes(player)));
+            ranks = CapeTexts.names(capes.rankCapes(player));
         }
-        say(context, equippedLine(capes, data));
+        say(context, CapeTexts.info(target.name(), data.grants, ranks, data.equipped, capes.catalog()::contains));
         return 1;
     }
 
@@ -218,13 +212,10 @@ public final class CapeCommand {
         CapeServer.Reload reload = CapeServer.current().reload();
         CapeCatalog.Changes changes = reload.changes();
         if (changes == null) {
-            CapeTexts.reloadProblems(reload.problems()).forEach(line -> fail(context, line));
+            fail(context, CapeTexts.reloadProblems(reload.problems()));
         } else {
             result(context, CapeTexts.loaded(CapeServer.current().catalog().capes().size(),
-                    changes.added().size(), changes.changed().size(), changes.removed().size()));
-            if (reload.ignored() > 0) {
-                result(context, CapeTexts.ignored(reload.ignored()));
-            }
+                    changes.added().size(), changes.changed().size(), changes.removed().size(), reload.ignored()));
         }
         if (reload.stillLocked()) {
             fail(context, CapeTexts.STILL_LOCKED);
@@ -298,14 +289,6 @@ public final class CapeCommand {
                 .collect(Collectors.toMap(ServerPlayer::getUUID, player -> player.getGameProfile().getName()));
     }
 
-    private static String equippedLine(CapeServer capes, PlayerCapes data) {
-        return CapeTexts.equipped(data.equipped == null ? null : label(capes, data.equipped));
-    }
-
-    private static String label(CapeServer capes, String id) {
-        return capes.catalog().contains(id) ? id : CapeTexts.withoutFile(id);
-    }
-
     /** For the server log. */
     private static String actor(CommandSourceStack source) {
         return source.getEntity() instanceof ServerPlayer player
@@ -313,21 +296,21 @@ public final class CapeCommand {
                 : "Server";
     }
 
-    private static CommandSyntaxException error(String text) {
-        return new SimpleCommandExceptionType(new TextComponent(text)).create();
+    private static CommandSyntaxException error(Component text) {
+        return new SimpleCommandExceptionType(text).create();
     }
 
-    private static void say(CommandContext<CommandSourceStack> context, String text) {
-        context.getSource().sendSuccess(new TextComponent(text), false);
+    private static void say(CommandContext<CommandSourceStack> context, Component text) {
+        context.getSource().sendSuccess(text, false);
     }
 
     /** An answer that the other moderators see too. */
-    private static void result(CommandContext<CommandSourceStack> context, String text) {
-        context.getSource().sendSuccess(new TextComponent(text), true);
+    private static void result(CommandContext<CommandSourceStack> context, Component text) {
+        context.getSource().sendSuccess(text, true);
     }
 
-    private static void fail(CommandContext<CommandSourceStack> context, String text) {
-        context.getSource().sendFailure(new TextComponent(text));
+    private static void fail(CommandContext<CommandSourceStack> context, Component text) {
+        context.getSource().sendFailure(text);
     }
 
     private static void warnUnsaved(CommandContext<CommandSourceStack> context, boolean saved) {

@@ -27,7 +27,8 @@ public class StartupGameTest {
         try (CapeTestServer server = new CapeTestServer(helper, false)) {
             server.start();
             server.join("Alice");
-            assertEquals("Through ranks: FTB Ranks is not installed", server.console("cape info Alice").get(2));
+            assertEquals("  Through ranks: FTB Ranks is not installed",
+                    server.console("cape info Alice").get(0).lines().toList().get(2));
         }
         helper.succeed();
     }

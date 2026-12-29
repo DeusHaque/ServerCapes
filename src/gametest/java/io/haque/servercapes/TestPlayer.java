@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.mojang.authlib.GameProfile;
 
@@ -16,6 +17,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundChatPacket;
 import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
@@ -77,6 +79,13 @@ final class TestPlayer {
         return run(player.createCommandSourceStack().withPermission(2), command);
     }
 
+    /** Like {@link #runAsModerator}, but with the style of every message. */
+    List<String> runStyled(String command) {
+        chat();
+        server.getCommands().performCommand(player.createCommandSourceStack().withPermission(2), command);
+        return styledChat();
+    }
+
     private List<String> run(CommandSourceStack source, String command) {
         chat();
         server.getCommands().performCommand(source, command);
@@ -104,10 +113,19 @@ final class TestPlayer {
 
     /** The chat lines received since the last call. */
     List<String> chat() {
+        return chat(Component::getString);
+    }
+
+    /** Like {@link #chat}, as {@link ChatMarkup}. */
+    List<String> styledChat() {
+        return chat(ChatMarkup::of);
+    }
+
+    private List<String> chat(Function<Component, String> text) {
         List<String> lines = new ArrayList<>();
         for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) {
             if (packet instanceof ClientboundChatPacket chat) {
-                lines.add(chat.getMessage().getString());
+                lines.add(text.apply(chat.getMessage()));
             }
         }
         return lines;

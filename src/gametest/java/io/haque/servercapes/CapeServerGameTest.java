@@ -26,8 +26,8 @@ public class CapeServerGameTest {
     private static final int RED = 0xFFFF0000;
     private static final UUID ALICE = Player.createPlayerUUID("Alice");
     private static final UUID BOB = Player.createPlayerUUID("Bob");
-    private static final String UNLOCKED = "You unlocked the wizard cape! You are now wearing it.";
-    private static final String LOST = "You can no longer wear the wizard cape, so it was taken off.";
+    private static final String UNLOCKED = "Capes » You unlocked the wizard cape! You are now wearing it. [Take off]";
+    private static final String LOST = "Capes » You can no longer wear the wizard cape, so it was taken off.";
     private static final byte[] NOT_A_PNG = "text".getBytes(StandardCharsets.UTF_8);
 
     @GameTest(template = "empty")

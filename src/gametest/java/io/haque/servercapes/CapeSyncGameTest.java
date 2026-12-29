@@ -244,7 +244,7 @@ public class CapeSyncGameTest {
             CapeServer.current().commit();
 
             assertEquals(List.of(), carl.messages());
-            assertEquals(List.of("Your capes (1): bingo", "Equipped: bingo"), carl.run("cape list"));
+            assertEquals(List.of("Capes » Your capes (1): bingo (worn)"), carl.run("cape list"));
         }
         helper.succeed();
     }

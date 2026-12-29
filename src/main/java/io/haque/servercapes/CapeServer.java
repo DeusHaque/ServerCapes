@@ -30,7 +30,7 @@ import io.haque.servercapes.network.TextureMessage;
 import io.haque.servercapes.storage.PlayerCapes;
 import io.haque.servercapes.storage.PlayerStore;
 import net.minecraft.Util;
-import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -342,7 +342,7 @@ public final class CapeServer {
         }
     }
 
-    private static void tell(ServerPlayer player, String text) {
-        player.sendMessage(new TextComponent(text), Util.NIL_UUID);
+    private static void tell(ServerPlayer player, Component text) {
+        player.sendMessage(text, Util.NIL_UUID);
     }
 }
