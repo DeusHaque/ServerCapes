@@ -131,10 +131,10 @@ public class CapeCommandGameTest {
             assertEquals(List.of("Capes » There is no cape called \"wizrd\". Use /cape listall to see all capes."),
                     bob.runAsModerator("cape grant Alice wizrd"));
             assertEquals(List.of("Capes » No known player is called \"Nobody\". "
-                    + "They have to join the server once first."),
+                    + "Ask them to join the server first."),
                     bob.runAsModerator("cape grant Nobody wizard"));
             assertEquals(List.of("Capes » No known player is called \"" + ALICE
-                            + "\". They have to join the server once first."),
+                            + "\". Ask them to join the server first."),
                     bob.runAsModerator("cape grant " + ALICE + " wizard"));
         }
         helper.succeed();
@@ -147,7 +147,7 @@ public class CapeCommandGameTest {
             server.join("Twin").leave();
             server.join("TWIN").leave();
             assertEquals(List.of("Capes » Several known players are called \"Twin\". "
-                            + "Ask the right one to rejoin, then try again."),
+                            + "Ask that player to rejoin, then try again."),
                     server.console("cape grant Twin wizard"));
             assertEquals(Set.of(), grants(Player.createPlayerUUID("Twin")));
             assertEquals(Set.of(), grants(Player.createPlayerUUID("TWIN")));

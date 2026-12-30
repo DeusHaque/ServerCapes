@@ -176,12 +176,12 @@ public final class CapeTexts {
     }
 
     public static Component unknownPlayer(String name) {
-        return message("No known player is called \"" + name + "\". They have to join the server once first.");
+        return message("No known player is called \"" + name + "\". Ask them to join the server first.");
     }
 
     public static Component ambiguousPlayer(String name) {
         return message("Several known players are called \"" + name
-                + "\". Ask the right one to rejoin, then try again.");
+                + "\". Ask that player to rejoin, then try again.");
     }
 
     /** The root has no style, or everything after the prefix would take it over. */
