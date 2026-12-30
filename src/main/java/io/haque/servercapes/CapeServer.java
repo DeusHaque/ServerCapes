@@ -34,7 +34,7 @@ public final class CapeServer {
     private static final int CHECK_INTERVAL_TICKS = 600;
 
     @Nullable
-    private static CapeServer current;
+    private static volatile CapeServer current;
 
     private final MinecraftServer server;
     private final Path folder;

@@ -12,6 +12,7 @@ import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import io.haque.servercapes.ServerCapes;
+import io.haque.servercapes.catalog.CapeIds;
 import io.haque.servercapes.catalog.CapePng;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -36,6 +37,10 @@ public final class ClientCapes {
     /** ID to content hash. An empty hash means removed. */
     public static void updateCatalog(Map<String, String> changes) {
         changes.forEach((id, hash) -> {
+            if (!CapeIds.isValid(id)) {
+                LOGGER.warn("Ignored a catalog entry with an invalid cape ID: {}", id);
+                return;
+            }
             release(id);
             if (hash.isEmpty()) {
                 HASHES.remove(id);
