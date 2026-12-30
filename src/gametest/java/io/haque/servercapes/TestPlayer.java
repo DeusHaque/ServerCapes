@@ -79,17 +79,30 @@ final class TestPlayer {
         return run(player.createCommandSourceStack().withPermission(2), command);
     }
 
+    /** Runs a command as this player, and returns its result. The chat lines stay unread. */
+    int perform(String command) {
+        return perform(player.createCommandSourceStack(), command);
+    }
+
+    int performAsModerator(String command) {
+        return perform(player.createCommandSourceStack().withPermission(2), command);
+    }
+
     /** Like {@link #runAsModerator}, but with the style of every message. */
     List<String> runStyled(String command) {
         chat();
-        server.getCommands().performCommand(player.createCommandSourceStack().withPermission(2), command);
+        performAsModerator(command);
         return styledChat();
     }
 
     private List<String> run(CommandSourceStack source, String command) {
         chat();
-        server.getCommands().performCommand(source, command);
+        perform(source, command);
         return chat();
+    }
+
+    private int perform(CommandSourceStack source, String command) {
+        return server.getCommands().performCommand(source, command);
     }
 
     /** The cape messages received since the last call. Drops everything else, chat lines too. */

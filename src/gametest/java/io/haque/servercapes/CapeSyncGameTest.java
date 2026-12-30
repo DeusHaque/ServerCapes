@@ -1,8 +1,13 @@
 package io.haque.servercapes;
 
+import static io.haque.servercapes.CapeTestServer.ALICE;
+import static io.haque.servercapes.CapeTestServer.BOB;
+import static io.haque.servercapes.CapeTestServer.NOT_A_PNG;
+import static io.haque.servercapes.CapeTestServer.RED;
 import static io.haque.servercapes.CapeTestServer.assertEquals;
+import static io.haque.servercapes.CapeTestServer.grant;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -17,20 +22,16 @@ import io.netty.handler.codec.DecoderException;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 @GameTestHolder(ServerCapes.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class CapeSyncGameTest {
-    private static final int RED = 0xFFFF0000;
     private static final int BLUE = 0xFF0000FF;
-    private static final UUID ALICE = Player.createPlayerUUID("Alice");
-    private static final UUID BOB = Player.createPlayerUUID("Bob");
 
     @GameTest(template = "empty")
-    public static void messagesSurviveTheWire(GameTestHelper helper) {
+    public static void wireFormat(GameTestHelper helper) {
         CatalogMessage catalog = new CatalogMessage(Map.of("wizard", "abc", "gone", ""));
         FriendlyByteBuf buffer = buffer();
         catalog.encode(buffer);
@@ -51,7 +52,7 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aTextureAboveTheLimitIsRefused(GameTestHelper helper) {
+    public static void textureLimit(GameTestHelper helper) {
         FriendlyByteBuf buffer = buffer();
         new TextureMessage("wizard", new byte[CapePng.MAX_BYTES + 1]).encode(buffer);
         try {
@@ -64,12 +65,11 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aJoinerGetsCatalogTexturesAndThenSelections(GameTestHelper helper) {
+    public static void joinPacketOrder(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             TestPlayer alice = joinWearing(server, "wizard");
-            CapeServer.current().grant(BOB, "bingo");
-            CapeServer.current().commit();
+            grant(BOB, "bingo");
             alice.messages();
 
             List<Object> received = server.join("Bob").messages();
@@ -86,12 +86,11 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aChangeGoesToEveryoneOnce(GameTestHelper helper) {
+    public static void changePacket(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             TestPlayer alice = joinWearing(server, "wizard");
-            CapeServer.current().grant(ALICE, "bingo");
-            CapeServer.current().commit();
+            grant(ALICE, "bingo");
             TestPlayer bob = server.join("Bob");
             bob.messages();
 
@@ -100,8 +99,7 @@ public class CapeSyncGameTest {
 
             alice.messages();
             // Not alice.run: it drains her packets, cape messages too
-            helper.getLevel().getServer().getCommands()
-                    .performCommand(alice.player.createCommandSourceStack(), "cape list");
+            alice.perform("cape list");
             assertEquals(List.of(), bob.messages());
             assertEquals(List.of(), alice.messages());
         }
@@ -109,12 +107,11 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aChangeIsSentEvenIfTheSaveFails(GameTestHelper helper) {
+    public static void changeWithFailedSave(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             TestPlayer alice = joinWearing(server, "wizard");
-            CapeServer.current().grant(ALICE, "bingo");
-            CapeServer.current().commit();
+            grant(ALICE, "bingo");
             TestPlayer bob = server.join("Bob");
             bob.messages();
 
@@ -126,7 +123,7 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void unequipAndLeavingSendAnEmptySelection(GameTestHelper helper) {
+    public static void unequipAndLeavePackets(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             TestPlayer alice = joinWearing(server, "wizard");
@@ -146,7 +143,7 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aRejoinWithoutACapeLeavesNoOldOne(GameTestHelper helper) {
+    public static void rejoinWithoutCape(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             TestPlayer alice = joinWearing(server, "wizard");
@@ -170,7 +167,7 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aReloadSendsOnlyWhatChanged(GameTestHelper helper) {
+    public static void reloadPackets(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.putCape("old", RED);
             server.start();
@@ -199,7 +196,7 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aFailedReloadSendsNothing(GameTestHelper helper) {
+    public static void rejectedReloadPackets(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             joinWearing(server, "wizard");
@@ -207,7 +204,7 @@ public class CapeSyncGameTest {
             bob.messages();
 
             server.putCape("new", RED);
-            server.write("capes/bad.png", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("capes/bad.png", NOT_A_PNG);
             CapeServer.current().reload();
             assertEquals(List.of(), bob.messages());
         }
@@ -215,9 +212,9 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void unlockingShowsEveryoneAgain(GameTestHelper helper) {
+    public static void unlockPackets(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
-            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", "{");
             server.start();
             TestPlayer alice = server.join("Alice");
             List<Object> received = alice.messages();
@@ -225,9 +222,7 @@ public class CapeSyncGameTest {
             assertEquals(true, received.get(0) instanceof CatalogMessage);
             assertEquals(List.of("bingo", "wizard"), textureIds(received.subList(1, 3)));
 
-            server.write("players.json", ("{\"players\":{\"" + ALICE
-                    + "\":{\"grants\":[\"wizard\"],\"equipped\":\"wizard\"}}}")
-                    .getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", wizardWorn());
             CapeServer.current().reload();
             assertEquals(List.of(equipped(ALICE, "wizard")), alice.messages());
         }
@@ -235,13 +230,42 @@ public class CapeSyncGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aPlayerWithoutTheModGetsNoCapePacket(GameTestHelper helper) {
+    public static void rejectedReloadWhileLocked(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = twoCapes(helper)) {
+            server.write("players.json", "{");
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            alice.messages();
+
+            server.write("players.json", wizardWorn());
+            server.write("capes/bad.png", NOT_A_PNG);
+            assertEquals(null, CapeServer.current().reload().changes());
+            assertEquals(List.of(equipped(ALICE, "wizard")), alice.messages());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void grantSelectorPacket(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = twoCapes(helper)) {
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            TestPlayer bob = server.join("Bob");
+            bob.messages();
+
+            assertEquals(2, alice.performAsModerator("cape grant @a wizard"));
+            assertEquals(List.of(new EquippedMessage(Map.of(ALICE, "wizard", BOB, "wizard"))), bob.messages());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void withoutMod(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = twoCapes(helper)) {
             server.start();
             joinWearing(server, "wizard");
             TestPlayer carl = server.joinWithoutMod("Carl");
-            CapeServer.current().grant(carl.player.getUUID(), "bingo");
-            CapeServer.current().commit();
+            grant(carl.player.getUUID(), "bingo");
 
             assertEquals(List.of(), carl.messages());
             assertEquals(List.of("Capes » Your capes (1): bingo (worn)"), carl.run("cape list"));
@@ -249,18 +273,21 @@ public class CapeSyncGameTest {
         helper.succeed();
     }
 
-    private static CapeTestServer twoCapes(GameTestHelper helper) {
-        CapeTestServer server = new CapeTestServer(helper, false);
+    private static CapeTestServer twoCapes(GameTestHelper helper) throws IOException {
+        CapeTestServer server = new CapeTestServer(helper);
         server.putCape("wizard", RED);
         server.putCape("bingo", BLUE);
         return server;
     }
 
+    private static String wizardWorn() {
+        return "{\"players\":{\"" + ALICE + "\":{\"grants\":[\"wizard\"],\"equipped\":\"wizard\"}}}";
+    }
+
     /** Alice online, granted the cape and wearing it. */
     private static TestPlayer joinWearing(CapeTestServer server, String cape) {
         TestPlayer alice = server.join("Alice");
-        CapeServer.current().grant(ALICE, cape);
-        CapeServer.current().commit();
+        grant(ALICE, cape);
         return alice;
     }
 

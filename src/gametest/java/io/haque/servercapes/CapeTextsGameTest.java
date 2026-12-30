@@ -23,7 +23,7 @@ public class CapeTextsGameTest {
     private static final String MY_CAPES = "{yellow|run_command|/cape list|Click to see your capes}[My capes]";
 
     @GameTest(template = "empty")
-    public static void usesTheSingularForOne(GameTestHelper helper) {
+    public static void singular(GameTestHelper helper) {
         check("Loaded 12 capes: {gray}2 added, 1 changed, 1 removed.", CapeTexts.loaded(12, 2, 1, 1, 0));
         check("Loaded 1 cape: {gray}1 added, 0 changed, 0 removed.{}\n  Ignored 1 item that is not a cape PNG.",
                 CapeTexts.loaded(1, 1, 0, 0, 1));
@@ -35,7 +35,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void leavesOutTheSecondSentenceIfItDoesNotApply(GameTestHelper helper) {
+    public static void optionalSentence(GameTestHelper helper) {
         check("Granted {aqua}wizard{} to 12 players.", CapeTexts.grantedSeveral("wizard", 12, 0));
         check("Revoked {aqua}wizard{} from 12 players.", CapeTexts.revokedSeveral("wizard", 12, 0));
         check("Revoked {aqua}wizard{} from 12 players. 3 did not have it.",
@@ -44,7 +44,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void showsAtMostTenProblems(GameTestHelper helper) {
+    public static void problemLimit(GameTestHelper helper) {
         List<String> problems = IntStream.rangeClosed(1, 14).mapToObj(i -> "p" + i).toList();
         check("Nothing was changed. 14 problems in config/servercapes/capes:{gray}"
                         + "\n  p1\n  p2\n  p3\n  p4\n  p5\n  p6\n  p7\n  p8\n  p9\n  p10"
@@ -56,7 +56,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void infoHasFourLinesWithGreyLabels(GameTestHelper helper) {
+    public static void info(GameTestHelper helper) {
         check("Alice{gray}\n  Permanent grants: {}none{gray}\n  Through ranks: {}none{gray}\n  Equipped: {}none",
                 CapeTexts.info("Alice", List.of(), CapeTexts.names(List.of()), null, id -> true));
         check("Alice{gray}\n  Permanent grants: {}bingo{gray}, {}old_cape{gray} (no valid file)"
@@ -71,7 +71,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void listMarksTheWornCapeAndMakesTheOthersClickable(GameTestHelper helper) {
+    public static void list(GameTestHelper helper) {
         Predicate<String> hasFile = id -> !id.equals("old_cape");
         check("Your capes {gray}(3){}: " + wearable("bingo") + "{gray}, " + wearable("knight")
                         + "{gray}, {aqua}wizard{gray} (worn)",
@@ -89,7 +89,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void coloursTheCapeAndEndsWithTheButton(GameTestHelper helper) {
+    public static void coloursAndButtons(GameTestHelper helper) {
         check("You are now wearing the {aqua}wizard{} cape. " + TAKE_OFF, CapeTexts.nowWearing("wizard"));
         check("You are already wearing the {aqua}wizard{} cape. " + TAKE_OFF, CapeTexts.alreadyWearing("wizard"));
         check("You unlocked the {aqua}wizard{} cape! You are now wearing it. " + TAKE_OFF,
@@ -110,7 +110,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void errorsHaveNoColourOfTheirOwn(GameTestHelper helper) {
+    public static void errors(GameTestHelper helper) {
         check("You do not have a cape called \"wizard\". " + MY_CAPES, CapeTexts.notYours("wizard"));
         check("Alice does not have the wizard cape. Use /cape grant first.",
                 CapeTexts.setWithoutAccess("wizard", "Alice"));
@@ -122,15 +122,7 @@ public class CapeTextsGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void theWriteWarningIsAllYellow(GameTestHelper helper) {
-        assertEquals("{gold}Capes{gray} » {yellow}Warning: players.json could not be written. "
-                        + "The change is active but is lost if the server stops. See the server log.",
-                ChatMarkup.of(CapeTexts.WRITE_FAILED));
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void aFullListFitsInOneChatMessage(GameTestHelper helper) {
+    public static void fullList(GameTestHelper helper) {
         // The longest file name without .png
         List<String> ids = IntStream.range(0, 256).mapToObj(i -> String.format("%03d", i) + "x".repeat(248)).toList();
         for (Component message : List.of(CapeTexts.allCapes(ids), CapeTexts.yourCapes(ids, null, id -> true))) {

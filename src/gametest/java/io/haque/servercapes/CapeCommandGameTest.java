@@ -1,12 +1,20 @@
 package io.haque.servercapes;
 
+import static io.haque.servercapes.CapeTestServer.ALICE;
+import static io.haque.servercapes.CapeTestServer.BOB;
+import static io.haque.servercapes.CapeTestServer.LOST;
+import static io.haque.servercapes.CapeTestServer.NOT_A_PNG;
+import static io.haque.servercapes.CapeTestServer.RED;
+import static io.haque.servercapes.CapeTestServer.UNLOCKED;
 import static io.haque.servercapes.CapeTestServer.assertEquals;
+import static io.haque.servercapes.CapeTestServer.grant;
+import static io.haque.servercapes.CapeTestServer.start;
+import static io.haque.servercapes.CapeTestServer.worn;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -14,6 +22,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 
 import io.haque.servercapes.command.CapeTexts;
+import io.haque.servercapes.network.EquippedMessage;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -25,12 +34,8 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(ServerCapes.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class CapeCommandGameTest {
-    private static final int RED = 0xFFFF0000;
-    private static final UUID ALICE = Player.createPlayerUUID("Alice");
-    private static final UUID BOB = Player.createPlayerUUID("Bob");
-
     @GameTest(template = "empty")
-    public static void listShowsOwnCapesAndTheEquippedOne(GameTestHelper helper) {
+    public static void list(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             assertEquals(List.of("Capes » You have no capes yet."), alice.run("cape list"));
@@ -44,7 +49,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void equipAndUnequip(GameTestHelper helper) {
+    public static void equipAndUnequip(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "wizard");
@@ -66,20 +71,26 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void equipDoesNotRevealOtherCapes(GameTestHelper helper) {
+    public static void equipWithoutAccess(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             TestPlayer alice = server.join("Alice");
-            assertEquals(List.of("Capes » You do not have a cape called \"wizard\". [My capes]"),
-                    alice.run("cape equip wizard"));
-            alice = rejoin(server, alice);
-            assertEquals(List.of("Capes » You do not have a cape called \"wizrd\". [My capes]"),
-                    alice.run("cape equip wizrd"));
+            alice.chat();
+            // Not even an operator gets a cape without access, and an unknown ID answers the same
+            for (String cape : List.of("wizard", "wizrd")) {
+                CommandSourceStack operator = alice.player.createCommandSourceStack().withPermission(4);
+                helper.getLevel().getServer().getCommands().performCommand(operator, "cape equip " + cape);
+                assertEquals(List.of("Capes » You do not have a cape called \"" + cape + "\". [My capes]"),
+                        alice.chat());
+                assertEquals(null, worn(ALICE));
+                alice = rejoin(server, alice);
+                alice.chat();
+            }
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty")
-    public static void aSecondChangeWithinASecondIsRefused(GameTestHelper helper) {
+    public static void equipLimit(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "wizard");
@@ -93,20 +104,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void equipWithoutAccessChangesNothing(GameTestHelper helper) {
-        try (CapeTestServer server = start(helper, "wizard")) {
-            TestPlayer alice = server.join("Alice");
-            alice.chat();
-            CommandSourceStack operator = alice.player.createCommandSourceStack().withPermission(4);
-            helper.getLevel().getServer().getCommands().performCommand(operator, "cape equip wizard");
-            assertEquals(List.of(CapeTexts.notYours("wizard").getString()), alice.chat());
-            assertEquals(null, worn(ALICE));
-        }
-        helper.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void playersCannotRunModeratorCommands(GameTestHelper helper) {
+    public static void moderatorOnly(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "bingo");
@@ -123,7 +121,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void grantAnswers(GameTestHelper helper) {
+    public static void grantAnswers(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             TestPlayer bob = server.join("Bob");
@@ -143,7 +141,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aNameThatSeveralPlayersHadIsRefused(GameTestHelper helper) {
+    public static void ambiguousName(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             // Names that differ only in case are one name to a lookup, but give two UUIDs
             server.join("Twin").leave();
@@ -158,7 +156,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void grantFindsAnOfflinePlayerInAnyCase(GameTestHelper helper) {
+    public static void grantOfflinePlayer(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice").leave();
             assertEquals(List.of("Capes » Granted wizard to Alice."), server.console("cape grant ALICE wizard"));
@@ -168,7 +166,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void grantWithASelectorCountsPlayers(GameTestHelper helper) {
+    public static void grantSelector(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             server.join("Bob");
@@ -181,7 +179,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aSelectorThatMatchesNobodyIsVanillasError(GameTestHelper helper) {
+    public static void emptySelector(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             assertEquals(List.of("No player was found"), server.console("cape grant @a[name=Nobody] wizard"));
@@ -191,7 +189,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void grantWorksThroughExecute(GameTestHelper helper) {
+    public static void grantThroughExecute(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice").leave();
             // Bob is who @a finds, so reading the selector of execute instead of the name would grant him
@@ -205,7 +203,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void revokeAnswers(GameTestHelper helper) {
+    public static void revokeAnswers(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             server.join("Bob");
@@ -229,7 +227,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void setNeedsAccess(GameTestHelper helper) {
+    public static void setNeedsAccess(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             TestPlayer bob = server.join("Bob");
@@ -256,7 +254,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void infoShowsFourLines(GameTestHelper helper) {
+    public static void info(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             grant(ALICE, "old_cape");
@@ -264,7 +262,7 @@ public class CapeCommandGameTest {
                             + "\n  Through ranks: FTB Ranks is not installed\n  Equipped: none"),
                     server.console("cape info Alice"));
         }
-        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
             server.putCape("wizard", RED);
             server.ranks.add("Alice wizard");
             server.start();
@@ -281,18 +279,18 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void listallAndReloadAnswers(GameTestHelper helper) {
+    public static void listallAndReloadAnswers(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper)) {
             assertEquals(List.of("Capes » There are no capes. "
                     + "Put PNG files in config/servercapes/capes and run /cape reload."),
                     server.console("cape listall"));
             server.putCape("wizard", RED);
             server.putCape("bingo", RED);
-            server.write("capes/notes.txt", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("capes/notes.txt", NOT_A_PNG);
             assertEquals(List.of("Capes » Loaded 2 capes: 2 added, 0 changed, 0 removed."
                     + "\n  Ignored 1 item that is not a cape PNG."), server.console("cape reload"));
             assertEquals(List.of("Capes » 2 capes: bingo, wizard"), server.console("cape listall"));
-            server.write("capes/bad.png", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("capes/bad.png", NOT_A_PNG);
             assertEquals(List.of("Capes » Nothing was changed. 1 problem in config/servercapes/capes:"
                     + "\n  bad.png: not a PNG file"), server.console("cape reload"));
         }
@@ -300,10 +298,10 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void whileLockedOnlyReloadAndListallWork(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void lockedCommands(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
-            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", "{");
             server.start();
             TestPlayer alice = server.join("Alice");
             List<String> locked = List.of(CapeTexts.LOCKED.getString());
@@ -319,17 +317,15 @@ public class CapeCommandGameTest {
                     CapeTexts.STILL_LOCKED.getString()),
                     server.console("cape reload"));
             assertEquals("{", Files.readString(server.folder.resolve("players.json")));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
         helper.succeed();
     }
 
     @GameTest(template = "empty")
-    public static void aFailedWriteWarnsTheModerator(GameTestHelper helper) {
+    public static void writeWarning(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
-            server.write("players.json.tmp/blocker", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json.tmp/blocker", NOT_A_PNG);
             assertEquals(List.of("Capes » Granted wizard to Alice.", CapeTexts.WRITE_FAILED.getString()),
                     server.console("cape grant Alice wizard"));
             // Only a change is written, so this reload takes a worn cape away
@@ -342,7 +338,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void otherModeratorsSeeResults(GameTestHelper helper) {
+    public static void moderatorCopies(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             TestPlayer alice = server.join("Alice");
             TestPlayer bob = server.join("Bob");
@@ -367,7 +363,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void errorsAreRedButKeepTheirOtherColours(GameTestHelper helper) {
+    public static void errorColours(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard")) {
             server.join("Alice");
             TestPlayer bob = server.join("Bob");
@@ -377,11 +373,11 @@ public class CapeCommandGameTest {
             // Thrown, not sent with sendFailure
             assertEquals(List.of("{gold}Capes{gray} » {red}Wait a moment before you change your cape again."),
                     bob.runStyled("cape unequip"));
-            server.write("capes/bad.png", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("capes/bad.png", NOT_A_PNG);
             assertEquals(List.of("{gold}Capes{gray} » {red}Nothing was changed. 1 problem in "
                             + "config/servercapes/capes:{gray}\n  bad.png: not a PNG file"),
                     bob.runStyled("cape reload"));
-            server.write("players.json.tmp/blocker", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json.tmp/blocker", NOT_A_PNG);
             List<String> granted = bob.runStyled("cape grant Alice wizard");
             assertEquals(2, granted.size());
             assertEquals("{gold}Capes{gray} » {yellow}Warning: players.json could not be written. "
@@ -391,7 +387,7 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void clicksDoWhatTheySay(GameTestHelper helper) {
+    public static void clickCommands(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             alice.chat();
@@ -414,13 +410,13 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void listNamesASelectedCapeWhoseFileWasSkipped(GameTestHelper helper) {
+    public static void listSkippedFile(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo")) {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "wizard");
             grant(ALICE, "bingo");
             alice.leave();
-            server.write("capes/wizard.png", "text".getBytes(StandardCharsets.UTF_8));
+            server.write("capes/wizard.png", NOT_A_PNG);
             CapeServer.stop();
             server.start();
             alice = server.join("Alice");
@@ -434,8 +430,8 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void listNamesACapeThatWasLostButNotCheckedYet(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+    public static void listUncheckedLoss(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
             server.putCape("wizard", RED);
             server.ranks.add("Alice wizard");
             server.start();
@@ -447,7 +443,95 @@ public class CapeCommandGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void suggestionsFitTheCommand(GameTestHelper helper) {
+    public static void commandResults(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = start(helper, "wizard", "bingo")) {
+            TestPlayer alice = server.join("Alice");
+            TestPlayer bob = server.join("Bob");
+            assertEquals(0, bob.performAsModerator("cape set Alice wizard"));
+            assertEquals(1, bob.performAsModerator("cape grant Alice wizard"));
+            assertEquals(0, bob.performAsModerator("cape grant Alice wizard"));
+            assertEquals(1, bob.performAsModerator("cape grant Alice bingo"));
+            assertEquals(1, bob.performAsModerator("cape set Alice bingo"));
+            assertEquals(0, bob.performAsModerator("cape set Alice bingo"));
+            assertEquals(1, alice.perform("cape list"));
+            assertEquals(1, bob.performAsModerator("cape info Alice"));
+            assertEquals(1, bob.performAsModerator("cape listall"));
+            assertEquals(1, bob.performAsModerator("cape reload"));
+
+            assertEquals(1, alice.perform("cape equip wizard"));
+            alice = rejoin(server, alice);
+            assertEquals(0, alice.perform("cape equip wizard"));
+            alice = rejoin(server, alice);
+            assertEquals(0, alice.perform("cape equip knight"));
+            alice = rejoin(server, alice);
+            assertEquals(1, alice.perform("cape unequip"));
+            alice = rejoin(server, alice);
+            assertEquals(0, alice.perform("cape unequip"));
+
+            assertEquals(1, bob.performAsModerator("cape revoke Alice wizard"));
+            assertEquals(0, bob.performAsModerator("cape revoke Alice wizard"));
+            server.write("capes/bad.png", NOT_A_PNG);
+            assertEquals(0, bob.performAsModerator("cape reload"));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void equipAfterRankGain(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
+            server.putCape("wizard", RED);
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            TestPlayer bob = server.join("Bob");
+            server.ranks.add("Alice wizard");
+            alice.chat();
+            bob.messages();
+
+            assertEquals(0, alice.perform("cape equip wizard"));
+            assertEquals(List.of(UNLOCKED, "Capes » You are already wearing the wizard cape. [Take off]"),
+                    alice.chat());
+            assertEquals(List.of(new EquippedMessage(Map.of(ALICE, "wizard"))), bob.messages());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void setAfterRankGain(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
+            server.putCape("wizard", RED);
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            TestPlayer bob = server.join("Bob");
+            server.ranks.add("Alice wizard");
+            alice.chat();
+            bob.chat();
+
+            assertEquals(0, bob.performAsModerator("cape set Alice wizard"));
+            assertEquals(List.of(UNLOCKED), alice.chat());
+            assertEquals(List.of("Capes » Alice is now wearing the wizard cape."), bob.chat());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void equipAfterRankLoss(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
+            server.putCape("wizard", RED);
+            server.ranks.add("Alice wizard");
+            server.start();
+            TestPlayer alice = server.join("Alice");
+            server.ranks.clear();
+            alice.chat();
+
+            assertEquals(0, alice.perform("cape equip wizard"));
+            assertEquals(List.of(LOST, "Capes » You do not have a cape called \"wizard\". [My capes]"),
+                    alice.chat());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void suggestionsPerCommand(GameTestHelper helper) throws IOException {
         try (CapeTestServer server = start(helper, "wizard", "bingo", "knight")) {
             TestPlayer alice = server.join("Alice");
             grant(ALICE, "wizard");
@@ -464,16 +548,6 @@ public class CapeCommandGameTest {
         helper.succeed();
     }
 
-    /** A running server with these capes and no ranks. */
-    private static CapeTestServer start(GameTestHelper helper, String... capes) {
-        CapeTestServer server = new CapeTestServer(helper, false);
-        for (String cape : capes) {
-            server.putCape(cape, RED);
-        }
-        server.start();
-        return server;
-    }
-
     private static List<String> suggestions(GameTestHelper helper, CommandSourceStack source, String text) {
         CommandDispatcher<CommandSourceStack> dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
         return dispatcher.getCompletionSuggestions(dispatcher.parse(text, source)).join().getList().stream()
@@ -481,21 +555,13 @@ public class CapeCommandGameTest {
                 .toList();
     }
 
+    // Also resets the equip limiter
     private static TestPlayer rejoin(CapeTestServer server, TestPlayer player) {
         player.leave();
         return server.join(player.player.getGameProfile().getName());
     }
 
-    private static void grant(UUID player, String cape) {
-        CapeServer.current().grant(player, cape);
-        CapeServer.current().commit();
-    }
-
     private static Set<String> grants(UUID player) {
         return CapeServer.current().player(player).grants;
-    }
-
-    private static String worn(UUID player) {
-        return CapeServer.current().player(player).equipped;
     }
 }

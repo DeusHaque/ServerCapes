@@ -1,20 +1,25 @@
 package io.haque.servercapes;
 
+import static io.haque.servercapes.CapeTestServer.ALICE;
+import static io.haque.servercapes.CapeTestServer.BOB;
+import static io.haque.servercapes.CapeTestServer.LOST;
+import static io.haque.servercapes.CapeTestServer.NOT_A_PNG;
+import static io.haque.servercapes.CapeTestServer.RED;
+import static io.haque.servercapes.CapeTestServer.UNLOCKED;
 import static io.haque.servercapes.CapeTestServer.assertEquals;
+import static io.haque.servercapes.CapeTestServer.grant;
+import static io.haque.servercapes.CapeTestServer.worn;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -23,15 +28,9 @@ import org.apache.commons.io.FileUtils;
 @GameTestHolder(ServerCapes.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class CapeServerGameTest {
-    private static final int RED = 0xFFFF0000;
-    private static final UUID ALICE = Player.createPlayerUUID("Alice");
-    private static final UUID BOB = Player.createPlayerUUID("Bob");
-    private static final String UNLOCKED = "Capes » You unlocked the wizard cape! You are now wearing it. [Take off]";
-    private static final String LOST = "Capes » You can no longer wear the wizard cape, so it was taken off.";
-    private static final byte[] NOT_A_PNG = "text".getBytes(StandardCharsets.UTF_8);
-
     @GameTest(template = "empty")
-    public static void theFolderIsMadeAtServerStart(GameTestHelper helper) {
+    public static void folderAtServerStart(GameTestHelper helper) throws IOException {
+        assertEquals(false, ModList.get().isLoaded("ftbranks"));
         Path capes = FMLPaths.CONFIGDIR.get().resolve(ServerCapes.MOD_ID).resolve("capes");
         deleteIfEmpty(capes);
         boolean running = CapeServer.current() != null;
@@ -49,12 +48,12 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aGrantWhileOnlineIsAnnouncedAndWorn(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void onlineGrant(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             TestPlayer alice = server.join("Alice");
-            grantAndCommit(ALICE);
+            grant(ALICE, "wizard");
             assertEquals(List.of(UNLOCKED), alice.chat());
             assertEquals("wizard", worn(ALICE));
         }
@@ -62,12 +61,12 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aGrantWhileOfflineArrivesAtTheNextJoin(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void offlineGrant(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             server.join("Alice").leave();
-            grantAndCommit(ALICE);
+            grant(ALICE, "wizard");
             CapeServer.stop();
             server.start();
             TestPlayer alice = server.join("Alice");
@@ -79,12 +78,12 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aRevokedCapeIsTakenOff(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void revoke(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             TestPlayer alice = server.join("Alice");
-            grantAndCommit(ALICE);
+            grant(ALICE, "wizard");
             alice.chat();
             assertEquals(true, CapeServer.current().revoke(ALICE, "wizard"));
             assertEquals(false, CapeServer.current().revoke(ALICE, "wizard"));
@@ -95,13 +94,13 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aRankKeepsTheCapeAfterARevoke(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+    public static void revokeWithRank(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
             server.putCape("wizard", RED);
             server.ranks.add("Alice wizard");
             server.start();
             TestPlayer alice = server.join("Alice");
-            grantAndCommit(ALICE);
+            grant(ALICE, "wizard");
             alice.chat();
             CapeServer.current().revoke(ALICE, "wizard");
             assertEquals(List.of(), alice.chat());
@@ -111,8 +110,8 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aLostRankIsNoticedOnTheNextTickAfterAnEvent(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+    public static void lostRankAfterEvent(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
             TestPlayer alice = joinWithRank(server);
             server.ranks.clear();
             CapeServer.requestCheck();
@@ -124,8 +123,8 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aLostRankIsNoticedWithin600TicksWithoutAnEvent(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, true)) {
+    public static void lostRankWithoutEvent(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = CapeTestServer.withRanks(helper)) {
             TestPlayer alice = joinWithRank(server);
             server.ranks.clear();
             for (int i = 0; i < 600; i++) {
@@ -138,14 +137,14 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aRemovedFileTakesTheCapeOffForEveryone(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void removedFile(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             TestPlayer alice = server.join("Alice");
             TestPlayer bob = server.join("Bob");
-            grantAndCommit(ALICE);
-            grantAndCommit(BOB);
+            grant(ALICE, "wizard");
+            grant(BOB, "wizard");
             bob.leave();
             alice.chat();
 
@@ -166,8 +165,8 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aBrokenFileAtStartKeepsTheSelection(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void brokenFileAtStart(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             wearAndLeave(server);
             server.write("capes/wizard.png", NOT_A_PNG);
             CapeServer.stop();
@@ -184,11 +183,11 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void anUnreadableFolderAtStartKeepsEverySelection(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void unreadableFolderAtStart(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             wearAndLeave(server);
             CapeServer.stop();
-            delete(server.folder.resolve("capes"));
+            FileUtils.deleteDirectory(server.folder.resolve("capes").toFile());
             server.write("capes", NOT_A_PNG);
             server.start();
             server.join("Alice");
@@ -198,8 +197,8 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aFileRemovedWhileStoppedClearsTheSelection(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void fileRemovedWhileStopped(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             wearAndLeave(server);
             CapeServer.stop();
             server.removeCape("wizard");
@@ -214,8 +213,8 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aBadFileKeepsTheOldCatalog(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void rejectedReload(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             // The rejected scan must differ from the old catalog, or a partial reload would pass
@@ -231,16 +230,16 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aBrokenPlayersFileLocksUntilReload(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void lockUntilReload(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
-            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", "{");
             server.start();
             TestPlayer alice = server.join("Alice");
             CapeServer.Reload reload = CapeServer.current().reload();
             assertEquals(true, CapeServer.current().isLocked());
             assertEquals(true, reload.stillLocked());
-            assertEquals("{", read(server.folder.resolve("players.json")));
+            assertEquals("{", Files.readString(server.folder.resolve("players.json")));
             assertEquals(Set.of(), CapeServer.current().access(alice.player));
             assertEquals(List.of(), alice.chat());
 
@@ -254,10 +253,10 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void reloadUnlocksEvenIfACapeFileIsBad(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void unlockWithBadFile(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
-            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", "{");
             server.start();
             server.write("players.json", grantFile());
             server.write("capes/bad.png", NOT_A_PNG);
@@ -270,16 +269,15 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void unlockingWithABadFileKeepsSelectionsOfNewCapes(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
-            server.write("players.json", "{".getBytes(StandardCharsets.UTF_8));
+    public static void unlockKeepsNewSelections(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
+            server.write("players.json", "{");
             server.start();
             TestPlayer alice = server.join("Alice");
             server.putCape("knight", RED);
             server.write("capes/bad.png", NOT_A_PNG);
             String knight = "\":{\"grants\":[\"knight\"],\"equipped\":\"knight\",\"announced\":[\"knight\"]}";
-            server.write("players.json", ("{\"players\":{\"" + ALICE + knight + ",\"" + BOB + knight + "}}")
-                    .getBytes(StandardCharsets.UTF_8));
+            server.write("players.json", "{\"players\":{\"" + ALICE + knight + ",\"" + BOB + knight + "}}");
 
             CapeServer.current().reload();
             assertEquals(false, CapeServer.current().isLocked());
@@ -300,15 +298,15 @@ public class CapeServerGameTest {
     }
 
     @GameTest(template = "empty")
-    public static void aWriteFailureIsReportedAndKeptInMemory(GameTestHelper helper) {
-        try (CapeTestServer server = new CapeTestServer(helper, false)) {
+    public static void writeFailure(GameTestHelper helper) throws IOException {
+        try (CapeTestServer server = new CapeTestServer(helper)) {
             server.putCape("wizard", RED);
             server.start();
             server.write("players.json.tmp/blocker", NOT_A_PNG);
             CapeServer.current().grant(ALICE, "wizard");
             assertEquals(false, CapeServer.current().commit());
             assertEquals(Set.of("wizard"), CapeServer.current().player(ALICE).grants);
-            delete(server.folder.resolve("players.json.tmp"));
+            FileUtils.deleteDirectory(server.folder.resolve("players.json.tmp").toFile());
             CapeServer.stop();
             server.start();
             assertEquals(Set.of("wizard"), CapeServer.current().player(ALICE).grants);
@@ -316,17 +314,8 @@ public class CapeServerGameTest {
         helper.succeed();
     }
 
-    private static void grantAndCommit(UUID player) {
-        CapeServer.current().grant(player, "wizard");
-        CapeServer.current().commit();
-    }
-
-    private static String worn(UUID player) {
-        return CapeServer.current().player(player).equipped;
-    }
-
     /** Alice online, wearing a cape that only her rank gives. */
-    private static TestPlayer joinWithRank(CapeTestServer server) {
+    private static TestPlayer joinWithRank(CapeTestServer server) throws IOException {
         server.putCape("wizard", RED);
         server.ranks.add("Alice wizard");
         server.start();
@@ -335,41 +324,21 @@ public class CapeServerGameTest {
         return alice;
     }
 
-    private static void wearAndLeave(CapeTestServer server) {
+    private static void wearAndLeave(CapeTestServer server) throws IOException {
         server.putCape("wizard", RED);
         server.start();
         TestPlayer alice = server.join("Alice");
-        grantAndCommit(ALICE);
+        grant(ALICE, "wizard");
         alice.leave();
     }
 
-    private static byte[] grantFile() {
-        return ("{\"players\":{\"" + ALICE + "\":{\"grants\":[\"wizard\"]}}}").getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static String read(Path file) {
-        try {
-            return Files.readString(file);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+    private static void deleteIfEmpty(Path folder) throws IOException {
+        if (Files.isDirectory(folder) && FileUtils.isEmptyDirectory(folder.toFile())) {
+            Files.delete(folder);
         }
     }
 
-    private static void deleteIfEmpty(Path folder) {
-        try {
-            if (Files.isDirectory(folder) && FileUtils.isEmptyDirectory(folder.toFile())) {
-                Files.delete(folder);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void delete(Path folder) {
-        try {
-            FileUtils.deleteDirectory(folder.toFile());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    private static String grantFile() {
+        return "{\"players\":{\"" + ALICE + "\":{\"grants\":[\"wizard\"]}}}";
     }
 }
