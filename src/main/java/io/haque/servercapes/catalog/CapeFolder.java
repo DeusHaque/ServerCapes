@@ -78,7 +78,7 @@ public final class CapeFolder {
         }
         if (validBytes > MAX_TOTAL_BYTES) {
             // Round up so 2.01 MiB isn't shown as 2.0
-            problems.add(String.format(Locale.ROOT, "The capes are too large together: %.1f MiB, the limit is %d MiB",
+            problems.add(String.format(Locale.ROOT, "The capes are too large in total: %.1f MiB, the limit is %d MiB",
                     Math.ceil(validBytes * 10.0 / MIB) / 10, MAX_TOTAL_BYTES / MIB));
         }
         return new Scan(new CapeCatalog(capes, skipped, true), problems, listing.ignored());

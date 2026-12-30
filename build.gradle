@@ -23,7 +23,7 @@ sourceSets {
     test {
         java.srcDir 'src/sharedTest/java'
     }
-    // Tests that need a running server. Never packed into the mod jar
+    // Tests that need a running server
     gametest {
         java.srcDir 'src/sharedTest/java'
         compileClasspath += main.output + main.compileClasspath
@@ -50,7 +50,6 @@ minecraft {
             arg 'nogui'
             mods { servercapes { source sourceSets.main } }
         }
-        // Starts a dedicated server, runs the game tests and exits by itself
         gameTestServer {
             workingDirectory file('run/gametest')
             // Otherwise ForgeGradle kills the daemon after the run, and a passing run reports a failure
@@ -76,7 +75,7 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.18.2-40.3.11'
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 
-    // Only compat/ftbranks uses them, and only if FTB Ranks is installed
+    // Optional, only used by compat/ftbranks
     compileOnly fg.deobf('dev.ftb.mods:ftb-ranks-forge:1802.1.11-build.71') { transitive = false }
     compileOnly fg.deobf('dev.architectury:architectury-forge:4.12.94') { transitive = false }
 

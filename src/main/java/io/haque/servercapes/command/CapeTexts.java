@@ -23,9 +23,9 @@ public final class CapeTexts {
     private static final int MAX_PROBLEM_LINES = 10;
     private static final String NONE = "none";
 
-    public static final Component UNEQUIPPED = message("Your cape is off. Your Mojang cape shows if you have one.");
+    public static final Component UNEQUIPPED = message("Cape removed.");
     public static final Component NOTHING_EQUIPPED = message("You have no cape equipped.");
-    public static final Component TOO_FAST = message("Wait a moment before you change your cape again.");
+    public static final Component TOO_FAST = message("You're changing capes too fast.");
     public static final Component NO_CAPES_ON_SERVER =
             message("There are no capes. Put PNG files in " + FOLDER + " and run /cape reload.");
     /** Only the value after "Through ranks: ". */
@@ -36,7 +36,7 @@ public final class CapeTexts {
     public static final Component STILL_LOCKED = message("players.json could not be read, so capes stay locked. "
             + "Fix the file or restore players.json.bak, then run /cape reload. See the server log.");
     public static final Component WRITE_FAILED = message("").append(new TextComponent("Warning: players.json could "
-            + "not be written. The change is active but is lost if the server stops. See the server log.")
+            + "not be written. The change is active but may be lost. Check the server log.")
             .withStyle(ChatFormatting.YELLOW));
 
     private CapeTexts() {
@@ -97,7 +97,7 @@ public final class CapeTexts {
     }
 
     public static Component lost(String id) {
-        return message("You can no longer wear the ").append(cape(id)).append(" cape, so it was taken off.");
+        return message("You no longer have access to the ").append(cape(id)).append(" cape.");
     }
 
     public static Component setForYou(String id) {
@@ -121,7 +121,7 @@ public final class CapeTexts {
             lines.append("\n  ...and ").append(problems.size() - MAX_PROBLEM_LINES)
                     .append(" more. See the server log.");
         }
-        return message("Nothing was changed. " + count(problems.size(), "problem") + " in " + FOLDER + ":")
+        return message("Capes not reloaded. " + count(problems.size(), "problem") + " in " + FOLDER + ":")
                 .append(detail(lines.toString()));
     }
 
@@ -176,12 +176,12 @@ public final class CapeTexts {
     }
 
     public static Component unknownPlayer(String name) {
-        return message("No player called \"" + name + "\" has joined this server. Players must join once first.");
+        return message("No known player is called \"" + name + "\". They have to join the server once first.");
     }
 
     public static Component ambiguousPlayer(String name) {
-        return message("Several players were last seen as \"" + name
-                + "\". Ask the right one to join, then try again.");
+        return message("Several known players are called \"" + name
+                + "\". Ask the right one to rejoin, then try again.");
     }
 
     /** The root has no style, or everything after the prefix would take it over. */

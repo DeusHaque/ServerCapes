@@ -46,11 +46,11 @@ public class CapeTextsGameTest {
     @GameTest(template = "empty")
     public static void problemLimit(GameTestHelper helper) {
         List<String> problems = IntStream.rangeClosed(1, 14).mapToObj(i -> "p" + i).toList();
-        check("Nothing was changed. 14 problems in config/servercapes/capes:{gray}"
+        check("Capes not reloaded. 14 problems in config/servercapes/capes:{gray}"
                         + "\n  p1\n  p2\n  p3\n  p4\n  p5\n  p6\n  p7\n  p8\n  p9\n  p10"
                         + "\n  ...and 4 more. See the server log.",
                 CapeTexts.reloadProblems(problems));
-        check("Nothing was changed. 1 problem in config/servercapes/capes:{gray}\n  p1",
+        check("Capes not reloaded. 1 problem in config/servercapes/capes:{gray}\n  p1",
                 CapeTexts.reloadProblems(List.of("p1")));
         helper.succeed();
     }
@@ -95,7 +95,7 @@ public class CapeTextsGameTest {
         check("You unlocked the {aqua}wizard{} cape! You are now wearing it. " + TAKE_OFF,
                 CapeTexts.unlockedAndWorn("wizard"));
         check("You unlocked the {aqua}wizard{} cape! " + WEAR, CapeTexts.unlocked("wizard"));
-        check("You can no longer wear the {aqua}wizard{} cape, so it was taken off.", CapeTexts.lost("wizard"));
+        check("You no longer have access to the {aqua}wizard{} cape.", CapeTexts.lost("wizard"));
         check("A moderator equipped the {aqua}wizard{} cape for you. " + TAKE_OFF, CapeTexts.setForYou("wizard"));
         check("Granted {aqua}wizard{} to Alice.", CapeTexts.granted("wizard", "Alice"));
         check("Alice already has a grant for {aqua}wizard{}. {gray}Nothing changed.",

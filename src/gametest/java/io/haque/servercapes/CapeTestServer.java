@@ -25,7 +25,7 @@ final class CapeTestServer implements AutoCloseable {
     static final UUID ALICE = Player.createPlayerUUID("Alice");
     static final UUID BOB = Player.createPlayerUUID("Bob");
     static final String UNLOCKED = "Capes » You unlocked the wizard cape! You are now wearing it. [Take off]";
-    static final String LOST = "Capes » You can no longer wear the wizard cape, so it was taken off.";
+    static final String LOST = "Capes » You no longer have access to the wizard cape.";
     static final String NOT_A_PNG = "text";
 
     final Path folder;

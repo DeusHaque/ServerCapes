@@ -7,7 +7,7 @@ modId="servercapes"
 version="${mod_version}"
 displayName="Server Capes"
 authors="DeusHaque"
-description='''Capes that the server owns: staff add and grant them, players choose which one to wear.'''
+description='''Server-managed capes. Staff add and grant them, players choose which one to wear.'''
 
 [[dependencies.servercapes]]
     modId="forge"
