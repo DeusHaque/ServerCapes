@@ -50,7 +50,7 @@ public final class PlayerStore {
         if (Files.notExists(file)) {
             return store;
         }
-        // Not lenient, and never JsonParser, which is. Gson skips a BOM by itself
+        // JsonParser is always lenient
         try (JsonReader in = new JsonReader(Files.newBufferedReader(file))) {
             try {
                 store.read(in);

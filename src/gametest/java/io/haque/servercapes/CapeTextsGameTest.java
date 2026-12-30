@@ -58,10 +58,10 @@ public class CapeTextsGameTest {
     @GameTest(template = "empty")
     public static void info(GameTestHelper helper) {
         check("Alice{gray}\n  Permanent grants: {}none{gray}\n  Through ranks: {}none{gray}\n  Equipped: {}none",
-                CapeTexts.info("Alice", List.of(), CapeTexts.names(List.of()), null, id -> true));
+                CapeTexts.info("Alice", List.of(), CapeTexts.idList(List.of()), null, id -> true));
         check("Alice{gray}\n  Permanent grants: {}bingo{gray}, {}old_cape{gray} (no valid file)"
                         + "\n  Through ranks: {}knight{gray}, {}wizard{gray}\n  Equipped: {aqua}wizard",
-                CapeTexts.info("Alice", List.of("bingo", "old_cape"), CapeTexts.names(List.of("knight", "wizard")),
+                CapeTexts.info("Alice", List.of("bingo", "old_cape"), CapeTexts.idList(List.of("knight", "wizard")),
                         "wizard", id -> !id.equals("old_cape")));
         check("Alice{gray}\n  Permanent grants: {}none{gray}"
                         + "\n  Through ranks: {}unknown while the player is offline{gray}"

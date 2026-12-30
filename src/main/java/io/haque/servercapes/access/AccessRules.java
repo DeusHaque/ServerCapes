@@ -33,7 +33,7 @@ public final class AccessRules {
     public static Outcome check(PlayerCapes player, CapeCatalog catalog, SortedSet<String> access) {
         String worn = player.equipped;
         String lost = null;
-        // A cape whose file was only skipped is in neither case, so it stays selected.
+        // Capes with a broken file stay equipped
         if (worn != null && (catalog.contains(worn) && !access.contains(worn) || catalog.isGone(worn))) {
             lost = worn;
             player.equipped = null;

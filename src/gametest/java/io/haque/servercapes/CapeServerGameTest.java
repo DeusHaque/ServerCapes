@@ -35,7 +35,7 @@ public class CapeServerGameTest {
         deleteIfEmpty(capes);
         boolean running = CapeServer.current() != null;
         try {
-            ServerEvents.starting(new ServerStartingEvent(helper.getLevel().getServer()));
+            ServerEvents.onStarting(new ServerStartingEvent(helper.getLevel().getServer()));
             assertEquals(true, Files.isDirectory(capes));
             // The test server has no FTB Ranks
             assertEquals(false, CapeServer.current().hasRanks());

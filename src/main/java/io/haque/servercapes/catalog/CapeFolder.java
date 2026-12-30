@@ -16,8 +16,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import javax.annotation.Nullable;
 
-/** Reads the cape folder. */
 public final class CapeFolder {
     public static final int MAX_CAPES = 256;
     public static final int MAX_TOTAL_BYTES = 2 * 1024 * 1024;
@@ -30,24 +30,23 @@ public final class CapeFolder {
     public record Scan(CapeCatalog catalog, List<String> problems, int ignored) {
     }
 
+    private record Listing(List<Path> files, int ignored) {
+    }
+
+    /** One file read and checked: the problem is null if it is a cape. */
+    private record Checked(@Nullable byte[] png, @Nullable String problem) {
+    }
+
     private CapeFolder() {
     }
 
     public static Scan read(Path folder) {
-        List<Path> files = new ArrayList<>();
-        int ignored = 0;
-        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
-            for (Path entry : entries) {
-                if (name(entry).toLowerCase(Locale.ROOT).endsWith(ENDING) && mayBeFile(entry)) {
-                    files.add(entry);
-                } else {
-                    ignored++;
-                }
-            }
+        Listing listing;
+        try {
+            listing = list(folder);
         } catch (IOException | DirectoryIteratorException e) {
             return new Scan(CapeCatalog.unreadable(), List.of("The folder is missing or cannot be read"), 0);
         }
-        files.sort(Comparator.comparing(CapeFolder::id));
 
         SortedMap<String, Cape> capes = new TreeMap<>();
         Set<String> skipped = new HashSet<>();
@@ -55,22 +54,12 @@ public final class CapeFolder {
         int valid = 0;
         long validBytes = 0;
         long keptBytes = 0;
-        for (Path file : files) {
+        for (Path file : listing.files()) {
             String id = id(file);
-            String problem;
-            byte[] png = null;
-            if (!CapeIds.isValid(id) || !name(file).endsWith(ENDING)) {
-                problem = "the name may only use a-z, 0-9, _ and -, and must end in " + ENDING;
-            } else {
-                try (InputStream in = Files.newInputStream(file)) {
-                    png = in.readNBytes(CapePng.MAX_BYTES + 1);
-                    problem = png.length > CapePng.MAX_BYTES ? tooBig(Files.size(file)) : CapePng.problem(png);
-                } catch (IOException e) {
-                    problem = CapePng.DAMAGED;
-                }
-            }
-            if (problem != null) {
-                problems.add(name(file) + ": " + problem);
+            Checked checked = check(file);
+            byte[] png = checked.png();
+            if (checked.problem() != null) {
+                problems.add(name(file) + ": " + checked.problem());
             } else {
                 valid++;
                 validBytes += png.length;
@@ -88,17 +77,46 @@ public final class CapeFolder {
             problems.add("Too many capes: " + valid + ", the limit is " + MAX_CAPES);
         }
         if (validBytes > MAX_TOTAL_BYTES) {
-            // Rounded up, so a total just over the limit never reads as exactly the limit
+            // Round up so 2.01 MiB isn't shown as 2.0
             problems.add(String.format(Locale.ROOT, "The capes are too large together: %.1f MiB, the limit is %d MiB",
                     Math.ceil(validBytes * 10.0 / MIB) / 10, MAX_TOTAL_BYTES / MIB));
         }
-        return new Scan(new CapeCatalog(capes, skipped, true), problems, ignored);
+        return new Scan(new CapeCatalog(capes, skipped, true), problems, listing.ignored());
     }
 
-    /** True also if that cannot be told, so that reading the file reports it and its ID is skipped. */
+    /** The files that may be capes, sorted by ID, and how many other entries there are. */
+    private static Listing list(Path folder) throws IOException {
+        List<Path> files = new ArrayList<>();
+        int ignored = 0;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+            for (Path entry : entries) {
+                if (name(entry).toLowerCase(Locale.ROOT).endsWith(ENDING) && mayBeFile(entry)) {
+                    files.add(entry);
+                } else {
+                    ignored++;
+                }
+            }
+        }
+        files.sort(Comparator.comparing(CapeFolder::id));
+        return new Listing(files, ignored);
+    }
+
+    private static Checked check(Path file) {
+        if (!CapeIds.isValid(id(file)) || !name(file).endsWith(ENDING)) {
+            return new Checked(null, "the name may only use a-z, 0-9, _ and -, and must end in " + ENDING);
+        }
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] png = in.readNBytes(CapePng.MAX_BYTES + 1);
+            return new Checked(png, png.length > CapePng.MAX_BYTES ? tooBig(Files.size(file)) : CapePng.problem(png));
+        } catch (IOException e) {
+            return new Checked(null, CapePng.DAMAGED);
+        }
+    }
+
+    /** Unreadable entries count as files, so they are reported. */
     private static boolean mayBeFile(Path entry) {
         try {
-            // Not isRegularFile: it says false if the attributes cannot be read, which would clear that cape
+            // Files.isRegularFile would hide read errors
             return Files.readAttributes(entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile();
         } catch (IOException e) {
             return true;
@@ -113,7 +131,6 @@ public final class CapeFolder {
         return file.getFileName().toString();
     }
 
-    /** The name without its ".png", in whatever case that is. */
     private static String id(Path file) {
         String name = name(file);
         return name.substring(0, name.length() - ENDING.length());

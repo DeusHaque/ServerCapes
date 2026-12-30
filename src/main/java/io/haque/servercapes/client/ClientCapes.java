@@ -5,11 +5,11 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-
 import javax.annotation.Nullable;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 
 import io.haque.servercapes.ServerCapes;
 import io.haque.servercapes.catalog.CapePng;
@@ -18,17 +18,16 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.PlayerModelPart;
-import org.slf4j.Logger;
 
 /** The capes this client knows and who wears them. Used on the render thread only. */
 public final class ClientCapes {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation DEFAULT_WINGS = new ResourceLocation("textures/entity/elytra.png");
-    private static final Map<String, Loaded> TEXTURES = new HashMap<>();
+    private static final Map<String, CapeTexture> TEXTURES = new HashMap<>();
     private static final Map<String, String> HASHES = new HashMap<>();
     private static final Map<UUID, String> EQUIPPED = new HashMap<>();
 
-    private record Loaded(ResourceLocation location, boolean wings) {
+    private record CapeTexture(ResourceLocation location, boolean wings) {
     }
 
     private ClientCapes() {
@@ -57,11 +56,11 @@ public final class ClientCapes {
             NativeImage image = NativeImage.read(new ByteArrayInputStream(png));
             boolean wings = CapePng.hasWings((x, y) -> NativeImage.getA(image.getPixelRGBA(x, y)));
             DynamicTexture texture = new DynamicTexture(image);
-            // Already uploaded. TextureManager.release would never free the image
+            // Free the image; TextureManager.release only deletes the GL texture
             texture.setPixels(null);
             ResourceLocation location = new ResourceLocation(ServerCapes.MOD_ID, "capes/" + id);
             Minecraft.getInstance().getTextureManager().register(location, texture);
-            TEXTURES.put(id, new Loaded(location, wings));
+            TEXTURES.put(id, new CapeTexture(location, wings));
         } catch (IOException e) {
             LOGGER.error("Cape {} cannot be decoded and is not shown", id, e);
         }
@@ -87,14 +86,14 @@ public final class ClientCapes {
 
     @Nullable
     public static ResourceLocation cape(AbstractClientPlayer player) {
-        Loaded loaded = worn(player);
+        CapeTexture loaded = worn(player);
         return loaded == null ? null : loaded.location();
     }
 
-    /** The default texture itself, not null: with null, vanilla would go on to the cape file. */
+    /** Returns the default wings instead of null, or vanilla falls back to the cape texture. */
     @Nullable
     public static ResourceLocation wings(AbstractClientPlayer player) {
-        Loaded loaded = worn(player);
+        CapeTexture loaded = worn(player);
         if (loaded == null) {
             return null;
         }
@@ -106,18 +105,18 @@ public final class ClientCapes {
     }
 
     @Nullable
-    private static Loaded worn(AbstractClientPlayer player) {
+    private static CapeTexture worn(AbstractClientPlayer player) {
         return TEXTURES.get(EQUIPPED.get(player.getUUID()));
     }
 
     private static void release(String id) {
-        Loaded loaded = TEXTURES.remove(id);
+        CapeTexture loaded = TEXTURES.remove(id);
         if (loaded != null) {
             free(loaded);
         }
     }
 
-    private static void free(Loaded loaded) {
+    private static void free(CapeTexture loaded) {
         Minecraft.getInstance().getTextureManager().release(loaded.location());
     }
 }

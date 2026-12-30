@@ -12,10 +12,9 @@ import java.util.Map;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.BiFunction;
-import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -26,7 +25,6 @@ import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
 
 import io.haque.servercapes.CapeServer;
-import io.haque.servercapes.access.PlayerNames;
 import io.haque.servercapes.catalog.CapeCatalog;
 import io.haque.servercapes.catalog.CapeIds;
 import io.haque.servercapes.storage.PlayerCapes;
@@ -40,7 +38,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.UsernameCache;
 
-/** The /cape command tree. */
 public final class CapeCommand {
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -54,10 +51,6 @@ public final class CapeCommand {
         ids.addAll(CapeServer.current().catalog().capes().keySet());
         return SharedSuggestionProvider.suggest(ids, builder);
     };
-
-    private interface SeveralText {
-        Component of(String cape, int changed, int unchanged);
-    }
 
     private CapeCommand() {
     }
@@ -97,18 +90,13 @@ public final class CapeCommand {
         CapeServer capes = unlocked();
         limit(capes, player);
         String cape = getString(context, "cape");
-        // Before comparing, so that a rank gained just now is announced before it is worn
-        capes.check(player);
-        boolean allowed = capes.access(player).contains(cape);
-        boolean worn = cape.equals(capes.player(player.getUUID()).equipped);
-        if (allowed && !worn) {
-            capes.wear(player.getUUID(), cape);
-        }
+        CapeServer.EquipResult equipped = capes.equip(player, cape);
         capes.commit();
-        if (!allowed) {
+        if (equipped == CapeServer.EquipResult.NOT_OWNED) {
             fail(context, CapeTexts.notYours(cape));
             return 0;
         }
+        boolean worn = equipped == CapeServer.EquipResult.ALREADY_WORN;
         say(context, worn ? CapeTexts.alreadyWearing(cape) : CapeTexts.nowWearing(cape));
         return worn ? 0 : 1;
     }
@@ -121,7 +109,7 @@ public final class CapeCommand {
             say(context, CapeTexts.NOTHING_EQUIPPED);
             return 0;
         }
-        capes.wear(player.getUUID(), null);
+        capes.unequip(player.getUUID());
         capes.commit();
         say(context, CapeTexts.UNEQUIPPED);
         return 1;
@@ -130,8 +118,19 @@ public final class CapeCommand {
     private static int grant(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CapeServer capes = unlocked();
         String cape = knownCape(context, capes);
-        return change(context, capes, cape, capes::grant, "Granted {} to {} ({}), by {}",
-                CapeTexts::granted, CapeTexts::alreadyGranted, CapeTexts::grantedSeveral);
+        List<GameProfile> targets = targets(context, "targets");
+        int changed = 0;
+        for (GameProfile target : targets) {
+            if (capes.grant(target.getId(), cape)) {
+                changed++;
+                LOGGER.info("Granted {} to {} ({}), by {}", cape, target.getName(), target.getId(),
+                        actor(context.getSource()));
+            }
+        }
+        String first = targets.get(0).getName();
+        return answerChange(context, capes, targets.size(), changed,
+                changed == 1 ? CapeTexts.granted(cape, first) : CapeTexts.alreadyGranted(cape, first),
+                CapeTexts.grantedSeveral(cape, changed, targets.size() - changed));
     }
 
     private static int revoke(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -140,27 +139,26 @@ public final class CapeCommand {
         if (!CapeIds.isValid(cape)) {
             throw error(CapeTexts.malformedId(cape));
         }
-        return change(context, capes, cape, capes::revoke, "Revoked {} from {} ({}), by {}",
-                CapeTexts::revoked, CapeTexts::notGranted, CapeTexts::revokedSeveral);
-    }
-
-    private static int change(CommandContext<CommandSourceStack> context, CapeServer capes, String cape,
-            BiPredicate<UUID, String> change, String log, BiFunction<String, String, Component> done,
-            BiFunction<String, String, Component> nothing, SeveralText several) throws CommandSyntaxException {
-        List<PlayerNames.Target> targets = targets(context, "targets");
+        List<GameProfile> targets = targets(context, "targets");
         int changed = 0;
-        for (PlayerNames.Target target : targets) {
-            if (change.test(target.id(), cape)) {
+        for (GameProfile target : targets) {
+            if (capes.revoke(target.getId(), cape)) {
                 changed++;
-                LOGGER.info(log, cape, target.name(), target.id(), actor(context.getSource()));
+                LOGGER.info("Revoked {} from {} ({}), by {}", cape, target.getName(), target.getId(),
+                        actor(context.getSource()));
             }
         }
+        String first = targets.get(0).getName();
+        return answerChange(context, capes, targets.size(), changed,
+                changed == 1 ? CapeTexts.revoked(cape, first) : CapeTexts.notGranted(cape, first),
+                CapeTexts.revokedSeveral(cape, changed, targets.size() - changed));
+    }
+
+    /** Saves a grant or revoke and answers with the text for one or for several targets. */
+    private static int answerChange(CommandContext<CommandSourceStack> context, CapeServer capes, int targets,
+            int changed, Component single, Component several) {
         boolean saved = capes.commit();
-        if (targets.size() == 1) {
-            result(context, (changed == 1 ? done : nothing).apply(cape, targets.get(0).name()));
-        } else {
-            result(context, several.of(cape, changed, targets.size() - changed));
-        }
+        result(context, targets == 1 ? single : several);
         warnUnsaved(context, saved);
         return changed;
     }
@@ -168,24 +166,22 @@ public final class CapeCommand {
     private static int set(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CapeServer capes = unlocked();
         String cape = knownCape(context, capes);
-        PlayerNames.Target target = target(context);
-        ServerPlayer player = capes.online(target.id());
+        GameProfile target = target(context);
+        ServerPlayer player = capes.online(target.getId());
         if (player == null) {
             throw EntityArgument.NO_PLAYERS_FOUND.create();
         }
-        capes.check(player);
-        boolean allowed = capes.access(player).contains(cape);
-        boolean changed = allowed && !cape.equals(capes.player(target.id()).equipped);
+        CapeServer.EquipResult equipped = capes.equip(player, cape);
+        boolean changed = equipped == CapeServer.EquipResult.EQUIPPED;
         if (changed) {
-            capes.wear(target.id(), cape);
             player.sendMessage(CapeTexts.setForYou(cape), Util.NIL_UUID);
-            LOGGER.info("Set {} on {} ({}), by {}", cape, target.name(), target.id(), actor(context.getSource()));
+            LOGGER.info("Set {} on {} ({}), by {}", cape, target.getName(), target.getId(), actor(context.getSource()));
         }
         boolean saved = capes.commit();
-        if (allowed) {
-            result(context, CapeTexts.set(cape, target.name()));
+        if (equipped != CapeServer.EquipResult.NOT_OWNED) {
+            result(context, CapeTexts.set(cape, target.getName()));
         } else {
-            fail(context, CapeTexts.setWithoutAccess(cape, target.name()));
+            fail(context, CapeTexts.setWithoutAccess(cape, target.getName()));
         }
         warnUnsaved(context, saved);
         return changed ? 1 : 0;
@@ -193,18 +189,18 @@ public final class CapeCommand {
 
     private static int info(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CapeServer capes = unlocked();
-        PlayerNames.Target target = target(context);
-        PlayerCapes data = capes.player(target.id());
-        ServerPlayer player = capes.online(target.id());
+        GameProfile target = target(context);
+        PlayerCapes data = capes.player(target.getId());
+        ServerPlayer player = capes.online(target.getId());
         Component ranks;
         if (!capes.hasRanks()) {
             ranks = CapeTexts.RANKS_NOT_INSTALLED;
         } else if (player == null) {
             ranks = CapeTexts.RANKS_UNKNOWN;
         } else {
-            ranks = CapeTexts.names(capes.rankCapes(player));
+            ranks = CapeTexts.idList(capes.rankCapes(player));
         }
-        say(context, CapeTexts.info(target.name(), data.grants, ranks, data.equipped, capes.catalog()::contains));
+        say(context, CapeTexts.info(target.getName(), data.grants, ranks, data.equipped, capes.catalog()::contains));
         return 1;
     }
 
@@ -253,15 +249,15 @@ public final class CapeCommand {
         return cape;
     }
 
-    private static PlayerNames.Target target(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        List<PlayerNames.Target> targets = targets(context, "player");
+    private static GameProfile target(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        List<GameProfile> targets = targets(context, "player");
         if (targets.size() > 1) {
             throw EntityArgument.ERROR_NOT_SINGLE_PLAYER.create();
         }
         return targets.get(0);
     }
 
-    private static List<PlayerNames.Target> targets(CommandContext<CommandSourceStack> context, String argument)
+    private static List<GameProfile> targets(CommandContext<CommandSourceStack> context, String argument)
             throws CommandSyntaxException {
         // Node ranges count in the whole input, also behind /execute ... run
         String typed = context.getNodes().stream()
@@ -269,11 +265,10 @@ public final class CapeCommand {
                 .map(node -> node.getRange().get(context.getInput()))
                 .findFirst().orElseThrow();
         if (typed.startsWith("@")) {
-            return GameProfileArgument.getGameProfiles(context, argument).stream()
-                    .map(profile -> new PlayerNames.Target(profile.getId(), profile.getName())).toList();
+            return List.copyOf(GameProfileArgument.getGameProfiles(context, argument));
         }
         // The argument itself would look names up in GameProfileCache, which can invent a UUID
-        List<PlayerNames.Target> found = PlayerNames.find(typed, onlineNames(context.getSource().getServer()),
+        List<GameProfile> found = PlayerNames.find(typed, onlineNames(context.getSource().getServer()),
                 UsernameCache.getMap());
         if (found.isEmpty()) {
             throw error(CapeTexts.unknownPlayer(typed));
@@ -289,7 +284,6 @@ public final class CapeCommand {
                 .collect(Collectors.toMap(ServerPlayer::getUUID, player -> player.getGameProfile().getName()));
     }
 
-    /** For the server log. */
     private static String actor(CommandSourceStack source) {
         return source.getEntity() instanceof ServerPlayer player
                 ? player.getGameProfile().getName() + " (" + player.getUUID() + ")"

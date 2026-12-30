@@ -1,9 +1,12 @@
 package io.haque.servercapes;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 
 import com.mojang.authlib.GameProfile;
@@ -24,6 +27,7 @@ import net.minecraft.network.protocol.game.ClientboundCustomPayloadPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -56,10 +60,23 @@ final class TestPlayer {
     static TestPlayer join(MinecraftServer server, String name, boolean hasMod, List<TestPlayer> cleanup) {
         TestPlayer test = new TestPlayer(server, name, hasMod);
         server.getPlayerList().addPlayer(test.player);
+        playersById(server).put(test.player.getUUID(), test.player);
         // Before the event, so that a join that throws still leaves no stray player
         cleanup.add(test);
         MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(test.player));
         return test;
+    }
+
+    // addPlayer leaves this map empty, and PlayerList.getPlayer reads it
+    @SuppressWarnings("unchecked")
+    private static Map<UUID, ServerPlayer> playersById(MinecraftServer server) {
+        try {
+            Field field = PlayerList.class.getDeclaredField("playersByUUID");
+            field.setAccessible(true);
+            return (Map<UUID, ServerPlayer>) field.get(server.getPlayerList());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Does nothing if the player has already left. */
@@ -67,6 +84,7 @@ final class TestPlayer {
         if (server.getPlayerList().getPlayers().contains(player)) {
             MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(player));
             server.getPlayerList().removePlayer(player);
+            playersById(server).remove(player.getUUID());
         }
     }
 

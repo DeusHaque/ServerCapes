@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedSet;
@@ -19,14 +18,9 @@ import org.slf4j.Logger;
 
 import io.haque.servercapes.access.AccessRules;
 import io.haque.servercapes.access.EquipLimiter;
-import io.haque.servercapes.catalog.Cape;
 import io.haque.servercapes.catalog.CapeCatalog;
 import io.haque.servercapes.catalog.CapeFolder;
 import io.haque.servercapes.command.CapeTexts;
-import io.haque.servercapes.network.CapeNetwork;
-import io.haque.servercapes.network.CatalogMessage;
-import io.haque.servercapes.network.EquippedMessage;
-import io.haque.servercapes.network.TextureMessage;
 import io.haque.servercapes.storage.PlayerCapes;
 import io.haque.servercapes.storage.PlayerStore;
 import net.minecraft.Util;
@@ -47,14 +41,17 @@ public final class CapeServer {
     @Nullable
     private final BiPredicate<ServerPlayer, String> rankAccess;
     private final EquipLimiter limiter = new EquipLimiter();
+    private final CapeSync sync;
     private CapeCatalog catalog;
     /** Null while capes are locked, because players.json could not be read. */
     @Nullable
     private PlayerStore store;
-    /** What clients were last told about online players. */
-    private Map<UUID, String> shown = new HashMap<>();
     private int ticks;
     private volatile boolean checkRequested;
+
+    public enum EquipResult {
+        NOT_OWNED, ALREADY_WORN, EQUIPPED
+    }
 
     public record Reload(@Nullable CapeCatalog.Changes changes, List<String> problems, int ignored,
             boolean stillLocked, boolean saved) {
@@ -64,6 +61,7 @@ public final class CapeServer {
         this.server = server;
         this.folder = folder;
         this.rankAccess = rankAccess;
+        sync = new CapeSync(server);
     }
 
     public static void start(MinecraftServer server, Path folder,
@@ -130,31 +128,18 @@ public final class CapeServer {
 
     @Nullable
     public ServerPlayer online(UUID id) {
-        // Not PlayerList.getPlayer: its map is not filled for the players of the game tests
-        return server.getPlayerList().getPlayers().stream()
-                .filter(player -> player.getUUID().equals(id))
-                .findFirst()
-                .orElse(null);
+        return server.getPlayerList().getPlayer(id);
     }
 
     public void join(ServerPlayer player) {
-        Map<String, String> hashes = new LinkedHashMap<>();
-        catalog.capes().values().forEach(cape -> hashes.put(cape.id(), cape.hash()));
-        CapeNetwork.send(player, new CatalogMessage(hashes));
-        catalog.capes().values().forEach(cape -> CapeNetwork.send(player, texture(cape)));
-        if (!shown.isEmpty()) {
-            CapeNetwork.send(player, new EquippedMessage(shown));
-        }
+        sync.join(player, catalog);
         check(player);
         commit();
     }
 
     public void leave(ServerPlayer player) {
         limiter.forget(player.getUUID());
-        // Not syncShown: the player is still in the player list at this event
-        if (shown.remove(player.getUUID()) != null) {
-            sendToAll(new EquippedMessage(Map.of(player.getUUID(), "")));
-        }
+        sync.leave(player.getUUID());
     }
 
     public void tick() {
@@ -184,14 +169,14 @@ public final class CapeServer {
     }
 
     public boolean grant(UUID player, String cape) {
-        return changed(player, store.get(player).grants.add(cape));
+        return onGrantChanged(player, store.get(player).grants.add(cape));
     }
 
     public boolean revoke(UUID player, String cape) {
-        return changed(player, store.get(player).grants.remove(cape));
+        return onGrantChanged(player, store.get(player).grants.remove(cape));
     }
 
-    private boolean changed(UUID player, boolean changed) {
+    private boolean onGrantChanged(UUID player, boolean changed) {
         if (changed) {
             store.markChanged();
             ServerPlayer online = online(player);
@@ -202,7 +187,24 @@ public final class CapeServer {
         return changed;
     }
 
-    public void wear(UUID player, @Nullable String cape) {
+    public EquipResult equip(ServerPlayer player, String cape) {
+        // Pick up rank changes first
+        check(player);
+        if (!access(player).contains(cape)) {
+            return EquipResult.NOT_OWNED;
+        }
+        if (cape.equals(store.get(player.getUUID()).equipped)) {
+            return EquipResult.ALREADY_WORN;
+        }
+        wear(player.getUUID(), cape);
+        return EquipResult.EQUIPPED;
+    }
+
+    public void unequip(UUID player) {
+        wear(player, null);
+    }
+
+    private void wear(UUID player, @Nullable String cape) {
         store.get(player).equipped = cape;
         store.markChanged();
     }
@@ -220,22 +222,23 @@ public final class CapeServer {
         if (scan.problems().isEmpty()) {
             changes = catalog.changesTo(scan.catalog());
             catalog = scan.catalog();
-            sendCatalogChanges(changes);
+            sync.sendCatalogChanges(catalog, changes);
         } else {
             catalog = catalog.afterRejected(scan.catalog());
         }
         LOGGER.info("Reload {}: {} capes, {} problems, {} other items",
                 changes == null ? "rejected" : "done", catalog.capes().size(), scan.problems().size(), scan.ignored());
-        // Online players first, so that they are told. Then the offline ones
+        // Online players get a message, so check them first
         server.getPlayerList().getPlayers().forEach(this::check);
-        clearGone();
-        return new Reload(changes, scan.problems(), scan.ignored(), store == null, commit());
+        unequipDeleted();
+        boolean saved = commit();
+        return new Reload(changes, scan.problems(), scan.ignored(), store == null, saved);
     }
 
     /** Saves what has changed and shows it to the clients. */
     public boolean commit() {
         boolean saved = save();
-        syncShown();
+        sync.syncShown(wornNow());
         return saved;
     }
 
@@ -252,43 +255,15 @@ public final class CapeServer {
         }
     }
 
-    private void syncShown() {
-        Map<UUID, String> now = new HashMap<>();
+    private Map<UUID, String> wornNow() {
+        Map<UUID, String> worn = new HashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String cape = store == null ? null : store.get(player.getUUID()).equipped;
             if (cape != null && catalog.contains(cape)) {
-                now.put(player.getUUID(), cape);
+                worn.put(player.getUUID(), cape);
             }
         }
-        Map<UUID, String> changes = new HashMap<>();
-        shown.keySet().forEach(id -> changes.put(id, ""));
-        changes.putAll(now);
-        changes.entrySet().removeIf(change -> change.getValue().equals(shown.get(change.getKey())));
-        shown = now;
-        if (!changes.isEmpty()) {
-            sendToAll(new EquippedMessage(changes));
-        }
-    }
-
-    private void sendCatalogChanges(CapeCatalog.Changes changes) {
-        SortedSet<String> updated = new TreeSet<>(changes.added());
-        updated.addAll(changes.changed());
-        Map<String, String> hashes = new LinkedHashMap<>();
-        updated.forEach(id -> hashes.put(id, catalog.capes().get(id).hash()));
-        changes.removed().forEach(id -> hashes.put(id, ""));
-        if (hashes.isEmpty()) {
-            return;
-        }
-        sendToAll(new CatalogMessage(hashes));
-        updated.forEach(id -> sendToAll(texture(catalog.capes().get(id))));
-    }
-
-    private void sendToAll(Object message) {
-        server.getPlayerList().getPlayers().forEach(player -> CapeNetwork.send(player, message));
-    }
-
-    private static TextureMessage texture(Cape cape) {
-        return new TextureMessage(cape.id(), cape.png());
+        return worn;
     }
 
     private void load() {
@@ -306,7 +281,7 @@ public final class CapeServer {
         LOGGER.info("Loaded {} capes, {} problems, {} other items",
                 catalog.capes().size(), scan.problems().size(), scan.ignored());
         readPlayers();
-        clearGone();
+        unequipDeleted();
         commit();
     }
 
@@ -325,8 +300,8 @@ public final class CapeServer {
         }
     }
 
-    /** Forgets selections of removed files, so that a returned file is not worn again by itself. */
-    private void clearGone() {
+    /** Unequips capes whose file was deleted. */
+    private void unequipDeleted() {
         if (store != null) {
             store.clearSelections(catalog::isGone);
         }

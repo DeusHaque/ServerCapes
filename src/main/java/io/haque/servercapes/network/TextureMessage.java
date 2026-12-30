@@ -9,7 +9,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 
-/** One cape's PNG file. */
 public record TextureMessage(String id, byte[] png) {
     public void encode(FriendlyByteBuf buffer) {
         buffer.writeUtf(id);

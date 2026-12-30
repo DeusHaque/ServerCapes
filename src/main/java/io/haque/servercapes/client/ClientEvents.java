@@ -6,7 +6,6 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Forge's client events. */
 @Mod.EventBusSubscriber(modid = ServerCapes.MOD_ID, value = Dist.CLIENT)
 public final class ClientEvents {
     private ClientEvents() {

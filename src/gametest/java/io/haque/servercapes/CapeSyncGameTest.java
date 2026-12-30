@@ -133,7 +133,7 @@ public class CapeSyncGameTest {
             alice.run("cape unequip");
             assertEquals(List.of(equipped(ALICE, "")), bob.messages());
 
-            CapeServer.current().wear(ALICE, "wizard");
+            CapeServer.current().equip(alice.player, "wizard");
             CapeServer.current().commit();
             bob.messages();
             alice.leave();

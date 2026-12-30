@@ -16,7 +16,7 @@ public final class FtbRanks {
         return FTBRanksAPI.getPermissionValue(player, NODE + cape).asBooleanOrFalse();
     }
 
-    /** Runs the action after anything that can change a rank. These events have no owner to unregister. */
+    /** Runs the action after anything that can change a rank. */
     public static void onRankChange(Runnable action) {
         RankEvent.RELOADED.register(event -> action.run());
         RankEvent.CREATED.register(event -> action.run());

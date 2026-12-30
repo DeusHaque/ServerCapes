@@ -13,44 +13,43 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLPaths;
 
-/** Passes Forge's events on to the {@link CapeServer}. */
 @Mod.EventBusSubscriber(modid = ServerCapes.MOD_ID)
 public final class ServerEvents {
     private ServerEvents() {
     }
 
     @SubscribeEvent
-    public static void commands(RegisterCommandsEvent event) {
+    public static void onCommands(RegisterCommandsEvent event) {
         CapeCommand.register(event.getDispatcher());
     }
 
     @SubscribeEvent
-    public static void starting(ServerStartingEvent event) {
+    public static void onStarting(ServerStartingEvent event) {
         CapeServer.start(event.getServer(), FMLPaths.CONFIGDIR.get().resolve(ServerCapes.MOD_ID),
                 ModList.get().isLoaded(FtbRanks.MOD_ID) ? FtbRanks::mayUse : null);
     }
 
     @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) {
+    public static void onStopped(ServerStoppedEvent event) {
         CapeServer.stop();
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.ServerTickEvent event) {
+    public static void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.START && CapeServer.current() != null) {
             CapeServer.current().tick();
         }
     }
 
     @SubscribeEvent
-    public static void loggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+    public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (CapeServer.current() != null && event.getPlayer() instanceof ServerPlayer player) {
             CapeServer.current().join(player);
         }
     }
 
     @SubscribeEvent
-    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+    public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (CapeServer.current() != null && event.getPlayer() instanceof ServerPlayer player) {
             CapeServer.current().leave(player);
         }

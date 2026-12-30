@@ -29,7 +29,7 @@ public record CapeCatalog(SortedMap<String, Cape> capes, Set<String> skipped, bo
         return folderReadable && !contains(id) && !skipped.contains(id);
     }
 
-    /** These capes still, but knowing which files a rejected scan found, so that none of those counts as gone. */
+    /** Keeps the current capes, but remembers which files the rejected scan saw. */
     public CapeCatalog afterRejected(CapeCatalog scanned) {
         Set<String> present = new HashSet<>(skipped);
         present.addAll(scanned.skipped);

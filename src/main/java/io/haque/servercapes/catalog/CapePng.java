@@ -8,7 +8,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.function.IntBinaryOperator;
-
 import javax.annotation.Nullable;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -18,11 +17,11 @@ public final class CapePng {
     public static final int WIDTH = 64;
     public static final int HEIGHT = 32;
     public static final int MAX_BYTES = 65_536;
+    static final String DAMAGED = "the file is damaged or cannot be read";
 
     private static final byte[] SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final int IHDR = 0x49484452;
     private static final int IEND = 0x49454E44;
-    static final String DAMAGED = "the file is damaged or cannot be read";
 
     // The elytra's part of the texture, inclusive
     private static final int WINGS_MIN_X = 22;
@@ -63,7 +62,7 @@ public final class CapePng {
             return DAMAGED;
         }
         try {
-            // Not closed here: read closes it, a second close throws, and it holds memory only
+            // ImageIO.read closes the stream
             return ImageIO.read(new MemoryCacheImageInputStream(new ByteArrayInputStream(png))) == null
                     ? DAMAGED : null;
         } catch (IOException | RuntimeException e) {
@@ -85,7 +84,6 @@ public final class CapePng {
         return false;
     }
 
-    /** Lowercase hex. */
     public static String sha256(byte[] data) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));

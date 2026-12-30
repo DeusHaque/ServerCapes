@@ -30,7 +30,6 @@ public final class CapeTexts {
             message("There are no capes. Put PNG files in " + FOLDER + " and run /cape reload.");
     /** Only the value after "Through ranks: ". */
     public static final Component RANKS_UNKNOWN = new TextComponent("unknown while the player is offline");
-    /** Only the value after "Through ranks: ". */
     public static final Component RANKS_NOT_INSTALLED = new TextComponent("FTB Ranks is not installed");
     public static final Component LOCKED = message(
             "Capes are locked because players.json could not be read. Nothing was changed. Tell a server moderator.");
@@ -43,7 +42,7 @@ public final class CapeTexts {
     private CapeTexts() {
     }
 
-    /** The answer of /cape list. The selected cape may be missing in capes. */
+    /** The equipped cape may be missing in capes. */
     public static Component yourCapes(Collection<String> capes, @Nullable String equipped, Predicate<String> hasFile) {
         MutableComponent text;
         if (capes.isEmpty()) {
@@ -51,7 +50,7 @@ public final class CapeTexts {
         } else {
             text = message("Your capes ").append(detail("(" + capes.size() + ")")).append(": ")
                     .append(ComponentUtils.formatList(capes, id -> id.equals(equipped)
-                            ? noted(cape(id), " (worn)")
+                            ? withNote(cape(id), " (worn)")
                             : equipOnClick(new TextComponent(id), id)));
         }
         if (equipped != null && !capes.contains(equipped)) {
@@ -60,28 +59,26 @@ public final class CapeTexts {
         return text;
     }
 
-    /** The four lines of /cape info. */
     public static Component info(String player, Collection<String> grants, Component ranks, @Nullable String equipped,
             Predicate<String> hasFile) {
         return message(player)
                 .append(detail("\n  Permanent grants: "))
-                .append(listOrNone(grants, id -> filed(new TextComponent(id), id, hasFile)))
+                .append(listOrNone(grants, id -> markMissingFile(new TextComponent(id), id, hasFile)))
                 .append(detail("\n  Through ranks: "))
                 .append(ranks)
                 .append(equippedLine(equipped, hasFile));
     }
 
-    /** IDs with grey commas, or none. */
-    public static Component names(Collection<String> ids) {
+    public static Component idList(Collection<String> ids) {
         return listOrNone(ids, TextComponent::new);
     }
 
     public static Component nowWearing(String id) {
-        return message("You are now wearing the ").append(cape(id)).append(" cape. ").append(takeOff());
+        return message("You are now wearing the ").append(cape(id)).append(" cape. ").append(takeOffButton());
     }
 
     public static Component alreadyWearing(String id) {
-        return message("You are already wearing the ").append(cape(id)).append(" cape. ").append(takeOff());
+        return message("You are already wearing the ").append(cape(id)).append(" cape. ").append(takeOffButton());
     }
 
     public static Component notYours(String id) {
@@ -91,7 +88,7 @@ public final class CapeTexts {
 
     public static Component unlockedAndWorn(String id) {
         return message("You unlocked the ").append(cape(id)).append(" cape! You are now wearing it. ")
-                .append(takeOff());
+                .append(takeOffButton());
     }
 
     public static Component unlocked(String id) {
@@ -104,7 +101,7 @@ public final class CapeTexts {
     }
 
     public static Component setForYou(String id) {
-        return message("A moderator equipped the ").append(cape(id)).append(" cape for you. ").append(takeOff());
+        return message("A moderator equipped the ").append(cape(id)).append(" cape for you. ").append(takeOffButton());
     }
 
     public static Component loaded(int capes, int added, int changed, int removed, int ignored) {
@@ -203,18 +200,19 @@ public final class CapeTexts {
         return new TextComponent(id).withStyle(ChatFormatting.AQUA);
     }
 
-    private static Component noted(Component part, String note) {
+    private static Component withNote(Component part, String note) {
         return new TextComponent("").append(part).append(detail(note));
     }
 
-    private static Component filed(Component part, String id, Predicate<String> hasFile) {
-        return hasFile.test(id) ? part : noted(part, " (no valid file)");
+    private static Component markMissingFile(Component part, String id, Predicate<String> hasFile) {
+        return hasFile.test(id) ? part : withNote(part, " (no valid file)");
     }
 
     private static Component equippedLine(@Nullable String equipped, Predicate<String> hasFile) {
         return new TextComponent("")
                 .append(detail("\n  Equipped: "))
-                .append(equipped == null ? new TextComponent(NONE) : filed(cape(equipped), equipped, hasFile));
+                .append(equipped == null ? new TextComponent(NONE)
+                        : markMissingFile(cape(equipped), equipped, hasFile));
     }
 
     private static Component listOrNone(Collection<String> values, Function<String, Component> part) {
@@ -231,7 +229,7 @@ public final class CapeTexts {
                 command, hover);
     }
 
-    private static Component takeOff() {
+    private static Component takeOffButton() {
         return button("[Take off]", "/cape unequip", "Click to take off your cape");
     }
 
